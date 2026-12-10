@@ -2,9 +2,11 @@ from django.urls import path
 
 from .views import (
     GeocodeView,
+    JobFamilyListView,
     PrimeAssistantView,
     PrimeCVView,
     PrimeCareerView,
+    PrimeCoverLetterView,
     PrimeInterviewEvaluateView,
     PrimeInterviewQuestionsView,
     PrimeMatchOpportunityView,
@@ -16,7 +18,9 @@ from .views import (
 urlpatterns = [
     path("primematch/recommendations/", PrimeMatchRecommendationsView.as_view(), name="ai-primematch-recommendations"),
     path("primematch/<slug:slug>/", PrimeMatchOpportunityView.as_view(), name="ai-primematch-detail"),
+    path("job-families/", JobFamilyListView.as_view(), name="ai-job-families"),
     path("primecv/", PrimeCVView.as_view(), name="ai-primecv"),
+    path("primecoverletter/", PrimeCoverLetterView.as_view(), name="ai-primecoverletter"),
     path("primecareer/", PrimeCareerView.as_view(), name="ai-primecareer"),
     path("primeinterview/questions/", PrimeInterviewQuestionsView.as_view(), name="ai-primeinterview-questions"),
     path("primeinterview/evaluate/", PrimeInterviewEvaluateView.as_view(), name="ai-primeinterview-evaluate"),

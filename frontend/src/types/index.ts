@@ -48,6 +48,7 @@ export interface CandidateProfile {
   desired_locations: string[];
   desired_contract_types: string[];
   experiences: Array<{ role?: string; company?: string; period?: string; description?: string }>;
+  education_history: Array<{ degree?: string; school?: string; year?: string }>;
   languages: string[];
   cv_file: string | null;
   portfolio_url: string;
@@ -122,6 +123,8 @@ export interface ApplicationItem {
   candidate_detail: User;
   candidate_profile: CandidateProfile | null;
   cover_letter: string;
+  cv_file: string | null;
+  extra_document: string | null;
   status: "en_attente" | "en_cours_examen" | "preselectionnee" | "retenue" | "rejetee";
   match_score: number;
   recruiter_notes: string;
@@ -183,6 +186,131 @@ export interface PrimeMatchBreakdown {
   matched_skills: string[];
   missing_skills: string[];
   note: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* PrimeCV / PrimeLettre                                              */
+/* ------------------------------------------------------------------ */
+
+export interface JobFamilyOption {
+  id: string;
+  label: string;
+}
+
+export interface JobFamilyListResponse {
+  families: JobFamilyOption[];
+  default: string;
+  count: number;
+}
+
+export interface CVEducationItem {
+  degree: string;
+  school: string;
+  year: string;
+}
+
+export interface CVExperienceItem {
+  title: string;
+  company: string;
+  period: string;
+  bullets: string[];
+}
+
+export interface CVSkillGroup {
+  label: string;
+  items: string[];
+}
+
+export interface CVDocumentSection {
+  type: "profil" | "competences" | "experiences" | "formation" | "langues" | string;
+  title: string;
+  content?: string;
+  groups?: CVSkillGroup[];
+  items?: Array<CVExperienceItem | CVEducationItem | string>;
+}
+
+export interface CVDocumentContact {
+  email: string;
+  phone: string;
+  city: string;
+  portfolio_url: string;
+  linkedin_url: string;
+}
+
+export interface CVDocument {
+  full_name: string;
+  headline: string;
+  target_role: string;
+  job_family: JobFamilyOption;
+  seniority: { id: string; label: string };
+  contact: CVDocumentContact;
+  summary: string;
+  sections: CVDocumentSection[];
+  ats_keywords: string[];
+}
+
+export interface RewrittenExperience {
+  original: string;
+  improved: string;
+  tip: string;
+}
+
+export interface PrimeCVResult {
+  job_family: JobFamilyOption;
+  target_role: string;
+  sector: string;
+  seniority: { id: string; label: string };
+  completeness_score: number;
+  improved_headline: string;
+  extracted_skills: string[];
+  skill_groups: { core: string[]; tools: string[]; soft: string[] };
+  rewritten_experiences: RewrittenExperience[];
+  profile_summary: string;
+  ats_keywords: string[];
+  suggested_skills: string[];
+  suggested_certifications: string[];
+  tailoring_tips: string[];
+  recommendations: string[];
+  cv_document: CVDocument;
+}
+
+export interface CoverLetterStructureBlock {
+  label: string;
+  content: string;
+}
+
+export interface CoverLetterResult {
+  language: "fr" | "en";
+  job_family: JobFamilyOption;
+  target_role: string;
+  company: {
+    name: string;
+    sector: string;
+    city: string;
+    country: string;
+    description: string;
+  };
+  subject: string;
+  greeting: string;
+  sender: {
+    name: string;
+    headline: string;
+    email: string;
+    phone: string;
+    city: string;
+  };
+  recipient: { name: string; company: string; city: string };
+  date: string;
+  place: string;
+  paragraphs: string[];
+  closing: string;
+  formula: string;
+  signature: string;
+  structure: CoverLetterStructureBlock[];
+  full_text: string;
+  word_count: number;
+  tips: string[];
+  warnings: string[];
 }
 
 export interface PaginatedResponse<T> {

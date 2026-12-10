@@ -1,3 +1,5 @@
+import json
+
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,12 +9,43 @@ from accounts.permissions import IsCandidate, IsRecruiter
 from opportunities.models import Opportunity
 from opportunities.serializers import OpportunitySerializer
 from .geolocation import geocode_city, haversine_km, reverse_geocode
+from .job_families import JOB_FAMILIES, list_job_families
 from .primeassistant import generate_role_advice
 from .primecareer import recommend_career_paths
+from .primecoverletter import generate_cover_letter
 from .primecv import analyze_and_enhance_cv
 from .primeinterview import evaluate_interview_answer, generate_interview_questions
 from .primematch import compute_match_score
 from .primesearch import execute_prime_search
+
+
+def _as_list(value):
+    """Normalise une entrée chaîne/JSON en liste Python."""
+    if value is None or value == "":
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, list) else [value]
+        except (ValueError, TypeError):
+            return [part.strip() for part in value.split(",") if part.strip()]
+    return []
+
+
+def _candidate_context(user):
+    """Retourne le profil candidat et les coordonnées utiles aux générateurs."""
+    profile = getattr(user, "candidate_profile", None)
+    contact = {
+        "full_name": user.get_full_name().strip() or user.email,
+        "email": user.email,
+        "phone": getattr(user, "phone", ""),
+        "city": getattr(user, "city", ""),
+        "portfolio_url": getattr(profile, "portfolio_url", ""),
+        "linkedin_url": getattr(profile, "linkedin_url", ""),
+    }
+    return profile, contact
 
 
 class PrimeMatchOpportunityView(APIView):
@@ -54,29 +87,44 @@ class PrimeMatchRecommendationsView(APIView):
 
 
 class PrimeCVView(APIView):
-    """PrimeCV : analyse, structuration et adaptation de CV."""
+    """PrimeCV : analyse, structuration et adaptation d'un CV au métier visé."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
         raw_text = request.data.get("raw_text", "")
         headline = request.data.get("headline", "")
-        experiences = request.data.get("experiences", [])
-        skills = request.data.get("skills", [])
+        experiences = _as_list(request.data.get("experiences", []))
+        skills = _as_list(request.data.get("skills", []))
+        education = _as_list(request.data.get("education", []))
+        languages = _as_list(request.data.get("languages", []))
+        target_role = request.data.get("target_role", "")
+        sector = request.data.get("sector", "")
+        job_family_id = request.data.get("job_family", "")
+        seniority = request.data.get("seniority", "")
         opportunity_slug = request.data.get("opportunity_slug")
 
-        if request.user.role == UserRole.CANDIDAT and hasattr(request.user, "candidate_profile"):
-            profile = request.user.candidate_profile
+        profile, contact = _candidate_context(request.user)
+
+        if profile is not None:
             if not headline:
                 headline = profile.headline
             if not experiences:
                 experiences = profile.experiences
             if not skills:
                 skills = [s.name for s in profile.skills.all()]
+            if not education:
+                education = profile.education_history
+            if not languages:
+                languages = profile.languages
+        else:
+            contact = {"full_name": request.user.get_full_name().strip() or request.user.email}
 
         target_opp = None
         if opportunity_slug:
             target_opp = Opportunity.objects.filter(slug=opportunity_slug).first()
+            if target_opp is not None and not target_role:
+                target_role = target_opp.title
 
         result = analyze_and_enhance_cv(
             raw_text=raw_text,
@@ -84,8 +132,85 @@ class PrimeCVView(APIView):
             experiences=experiences,
             skills=skills,
             target_opportunity=target_opp,
+            target_role=target_role,
+            sector=sector,
+            job_family_id=job_family_id,
+            seniority=seniority,
+            education=education,
+            languages=languages,
+            contact=contact,
+            education_level=getattr(profile, "education_level", ""),
+            years_of_experience=getattr(profile, "years_of_experience", None),
         )
         return Response(result)
+
+
+class PrimeCoverLetterView(APIView):
+    """PrimeLettre : génération d'une lettre de motivation aux standards internationaux."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        data = request.data
+        profile, contact = _candidate_context(request.user)
+
+        opportunity_slug = data.get("opportunity_slug")
+        opportunity = (
+            Opportunity.objects.filter(slug=opportunity_slug).select_related("company").first()
+            if opportunity_slug
+            else None
+        )
+
+        skills = _as_list(data.get("skills", []))
+        experiences = _as_list(data.get("experiences", []))
+        if profile is not None:
+            if not skills:
+                skills = [s.name for s in profile.skills.all()]
+            if not experiences:
+                experiences = profile.experiences
+
+        availability = data.get("availability", "")
+        if not availability and profile is not None:
+            availability = profile.get_availability_display()
+
+        result = generate_cover_letter(
+            candidate_name=data.get("candidate_name") or contact.get("full_name", ""),
+            candidate_email=data.get("candidate_email") or contact.get("email", ""),
+            candidate_phone=data.get("candidate_phone") or contact.get("phone", ""),
+            candidate_city=data.get("candidate_city") or contact.get("city", ""),
+            headline=data.get("headline") or getattr(profile, "headline", ""),
+            bio=data.get("bio") or getattr(profile, "bio", ""),
+            years_of_experience=int(getattr(profile, "years_of_experience", 0) or 0),
+            skills=skills,
+            experiences=experiences,
+            target_role=data.get("target_role", ""),
+            company_name=data.get("company_name", ""),
+            company_sector=data.get("company_sector", ""),
+            company_city=data.get("company_city", ""),
+            company_description=data.get("company_description", ""),
+            recipient_name=data.get("recipient_name", ""),
+            job_family_id=data.get("job_family", ""),
+            opportunity=opportunity,
+            language=data.get("language", "fr"),
+            availability=availability,
+            motivation=data.get("motivation", ""),
+        )
+        return Response(result)
+
+
+class JobFamilyListView(APIView):
+    """Liste les familles de métiers proposées par PrimeCV et PrimeLettre."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        return Response(
+            {
+                "families": list_job_families(),
+                "default": "generique",
+                "count": len(JOB_FAMILIES),
+            }
+        )
 
 
 class PrimeCareerView(APIView):

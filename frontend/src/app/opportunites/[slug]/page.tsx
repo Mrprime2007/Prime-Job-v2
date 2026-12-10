@@ -14,6 +14,7 @@ export default function OpportunityDetailPage() {
   const [match, setMatch] = useState<PrimeMatchBreakdown | null>(null);
   const [coverLetter, setCoverLetter] = useState("");
   const [cvFile, setCvFile] = useState<File | null>(null);
+  const [extraDocument, setExtraDocument] = useState<File | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -41,6 +42,7 @@ export default function OpportunityDetailPage() {
       formData.append("opportunity_id", String(opportunity.id));
       formData.append("cover_letter", coverLetter);
       if (cvFile) formData.append("cv_file", cvFile);
+      if (extraDocument) formData.append("extra_document", extraDocument);
 
       await apiFetch("/applications/", {
         method: "POST",
@@ -48,6 +50,8 @@ export default function OpportunityDetailPage() {
       });
       setFeedback({ type: "ok", text: "Votre candidature a été transmise avec succès !" });
       setCoverLetter("");
+      setCvFile(null);
+      setExtraDocument(null);
     } catch (err) {
       setFeedback({
         type: "err",
@@ -178,6 +182,17 @@ export default function OpportunityDetailPage() {
                     accept=".pdf,.doc,.docx"
                     onChange={(e) => setCvFile(e.target.files?.[0] || null)}
                   />
+                </div>
+                <div>
+                  <label className="label">Pièce jointe complémentaire (optionnel)</label>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx"
+                    onChange={(e) => setExtraDocument(e.target.files?.[0] || null)}
+                  />
+                  <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>
+                    Diplôme, attestation, portfolio ou lettre déjà rédigée (PDF ou DOCX).
+                  </p>
                 </div>
                 <button type="submit" className="btn btn-primary" disabled={submitting}>
                   <Send size={16} />

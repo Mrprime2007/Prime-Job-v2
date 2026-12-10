@@ -353,3 +353,130 @@ def test_admin_can_update_application_status(api_client, demo_actors):
         format="json",
     )
     assert forbidden.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.django_db
+def test_job_families_endpoint_is_public(api_client):
+    res = api_client.get("/api/v1/ai/job-families/")
+    assert res.status_code == status.HTTP_200_OK
+    ids = {family["id"] for family in res.data["families"]}
+    assert {"enseignement", "informatique", "sante", "generique"} <= ids
+    assert res.data["default"] == "generique"
+
+
+@pytest.mark.django_db
+def test_primecv_tailors_document_to_profession(api_client, demo_actors):
+    """Un CV d'enseignant ne doit pas ressembler à un CV de développeur."""
+    api_client.force_authenticate(user=demo_actors["candidate"])
+
+    teacher = api_client.post(
+        "/api/v1/ai/primecv/",
+        {
+            "raw_text": "J'ai préparé des cours de mathématiques et évalué les élèves.",
+            "headline": "Enseignante de mathématiques",
+            "experiences": [
+                {
+                    "title": "Professeure de mathématiques",
+                    "company": "Lycée de Yaoundé",
+                    "description": "J'ai fait des cours et participé aux conseils de classe.",
+                }
+            ],
+            "skills": ["Pédagogie", "Gestion de classe"],
+            "target_role": "Enseignant de mathématiques",
+            "sector": "Éducation",
+            "education": [
+                {"degree": "Licence en mathématiques", "school": "Université de Yaoundé I", "year": "2022"}
+            ],
+            "languages": ["Français", "Anglais"],
+        },
+        format="json",
+    )
+    assert teacher.status_code == status.HTTP_200_OK
+    data = teacher.data
+    assert data["job_family"]["id"] == "enseignement"
+    assert data["cv_document"]["job_family"]["id"] == "enseignement"
+    titles = [section["title"] for section in data["cv_document"]["sections"]]
+    assert "Compétences pédagogiques" in titles
+    # Les rubriques historiques restent présentes pour compatibilité.
+    for key in (
+        "completeness_score",
+        "improved_headline",
+        "extracted_skills",
+        "rewritten_experiences",
+        "tailoring_tips",
+        "recommendations",
+    ):
+        assert key in data
+
+    developer = api_client.post(
+        "/api/v1/ai/primecv/",
+        {
+            "raw_text": "Développement d'API Django et React.",
+            "headline": "Développeuse full-stack",
+            "skills": ["Python", "Django", "React"],
+            "target_role": "Développeur Full-Stack",
+            "sector": "Informatique",
+        },
+        format="json",
+    )
+    assert developer.status_code == status.HTTP_200_OK
+    assert developer.data["job_family"]["id"] == "informatique"
+    dev_titles = [section["title"] for section in developer.data["cv_document"]["sections"]]
+    assert "Compétences pédagogiques" not in dev_titles
+
+
+@pytest.mark.django_db
+def test_primecoverletter_generates_standard_structure(api_client, demo_actors):
+    api_client.force_authenticate(user=demo_actors["candidate"])
+
+    res = api_client.post(
+        "/api/v1/ai/primecoverletter/",
+        {
+            "target_role": "Enseignant de mathématiques",
+            "company_name": "Complexe Scolaire Bilingue",
+            "company_sector": "Éducation",
+            "company_city": "Yaoundé",
+            "company_description": "Établissement bilingue accueillant 800 élèves.",
+            "job_family": "enseignement",
+        },
+        format="json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+    data = res.data
+    assert data["job_family"]["id"] == "enseignement"
+    assert data["subject"].startswith("Candidature au poste")
+    labels = [block["label"] for block in data["structure"]]
+    for label in ("Expéditeur", "Destinataire", "Objet", "Corps de la lettre", "Signature"):
+        assert label in labels
+    assert data["greeting"] == "Madame, Monsieur,"
+    assert "salutations distinguées" in data["formula"]
+    assert 120 <= data["word_count"] <= 400
+    assert "Amina" in data["full_text"]
+
+    english = api_client.post(
+        "/api/v1/ai/primecoverletter/",
+        {
+            "target_role": "Math Teacher",
+            "company_name": "Bilingual School",
+            "language": "en",
+        },
+        format="json",
+    )
+    assert english.status_code == status.HTTP_200_OK
+    assert english.data["language"] == "en"
+    assert english.data["subject"].startswith("Application for the position")
+    assert "Dear Hiring Manager" in english.data["greeting"]
+    assert "Yours sincerely" in english.data["formula"]
+
+
+@pytest.mark.django_db
+def test_primecv_accepts_empty_payload(api_client, demo_actors):
+    """Le générateur ne doit jamais planter sur un profil incomplet."""
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    res = api_client.post("/api/v1/ai/primecv/", {}, format="json")
+    assert res.status_code == status.HTTP_200_OK
+    assert res.data["cv_document"]["sections"][0]["type"] == "profil"
+
+    letter = api_client.post("/api/v1/ai/primecoverletter/", {}, format="json")
+    assert letter.status_code == status.HTTP_200_OK
+    assert letter.data["warnings"]

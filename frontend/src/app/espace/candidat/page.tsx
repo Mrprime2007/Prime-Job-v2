@@ -2,21 +2,38 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { Bell, Briefcase, Cpu, Sparkles, UserCheck } from "lucide-react";
+import {
+  Bell,
+  Briefcase,
+  Cpu,
+  FileText,
+  Mail,
+  Paperclip,
+  Sparkles,
+  Upload,
+  UserCheck,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { PrimeCVWorkspace } from "@/components/ai/PrimeCVWorkspace";
+import { PrimeCoverLetterWorkspace } from "@/components/ai/PrimeCoverLetterWorkspace";
 import {
   ApplicationItem,
   CandidateProfile,
+  JobFamilyListResponse,
+  JobFamilyOption,
   NotificationItem,
   Opportunity,
   PaginatedResponse,
   PrimeMatchBreakdown,
 } from "@/types";
 
+type AiTab = "cv" | "letter" | "career" | "interview";
+
 export default function CandidateWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<"match" | "apps" | "profile" | "ai" | "notifs">("match");
+  const [aiTab, setAiTab] = useState<AiTab>("cv");
 
   const [recommendations, setRecommendations] = useState<
     Array<{ opportunity: Opportunity; primematch: PrimeMatchBreakdown }>
@@ -26,10 +43,13 @@ export default function CandidateWorkspacePage() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [skillsInput, setSkillsInput] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [uploadingCv, setUploadingCv] = useState(false);
 
-  // Suite IA
-  const [cvText, setCvText] = useState("");
-  const [cvResult, setCvResult] = useState<Record<string, unknown> | null>(null);
+  // Référentiels partagés par les ateliers PrimeCV / PrimeLettre.
+  const [jobFamilies, setJobFamilies] = useState<JobFamilyOption[]>([]);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+
+  // PrimeCareer / PrimeInterview
   const [careerGoal, setCareerGoal] = useState("Full-Stack");
   const [careerResult, setCareerResult] = useState<Record<string, unknown> | null>(null);
   const [interviewRole, setInterviewRole] = useState("Développeur Full-Stack Python / Next.js");
@@ -62,6 +82,14 @@ export default function CandidateWorkspacePage() {
         setSkillsInput(p.skills.map((s) => s.name).join(", "));
       })
       .catch(() => {});
+
+    apiFetch<JobFamilyListResponse>("/ai/job-families/")
+      .then((res) => setJobFamilies(res.families))
+      .catch(() => {});
+
+    apiFetch<PaginatedResponse<Opportunity>>("/opportunities/")
+      .then((res) => setOpportunities(res.results))
+      .catch(() => {});
   }, [user]);
 
   const handleSaveProfile = async (e: FormEvent) => {
@@ -90,12 +118,24 @@ export default function CandidateWorkspacePage() {
     }
   };
 
-  const runPrimeCV = async () => {
-    const res = await apiFetch<Record<string, unknown>>("/ai/primecv/", {
-      method: "POST",
-      body: JSON.stringify({ raw_text: cvText }),
-    });
-    setCvResult(res);
+  const handleCvUpload = async (file: File | null) => {
+    if (!file) return;
+    setUploadingCv(true);
+    setStatusMsg(null);
+    try {
+      const formData = new FormData();
+      formData.append("cv_file", file);
+      const updated = await apiFetch<CandidateProfile>("/auth/profile/candidate/", {
+        method: "PATCH",
+        body: formData,
+      });
+      setProfile(updated);
+      setStatusMsg("CV enregistré dans votre profil.");
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Erreur lors de l'envoi du CV.");
+    } finally {
+      setUploadingCv(false);
+    }
   };
 
   const runPrimeCareer = async () => {
@@ -164,7 +204,7 @@ export default function CandidateWorkspacePage() {
           <UserCheck size={14} /> Mon Profil & CV
         </button>
         <button className={`tab-btn ${tab === "ai" ? "active" : ""}`} onClick={() => setTab("ai")}>
-          <Cpu size={14} /> Outils IA (PrimeCV / Career / Interview)
+          <Cpu size={14} /> Outils IA (CV & Lettre)
         </button>
         <button className={`tab-btn ${tab === "notifs" ? "active" : ""}`} onClick={() => setTab("notifs")}>
           <Bell size={14} /> Notifications ({notifications.filter((n) => !n.is_read).length})
@@ -226,6 +266,20 @@ export default function CandidateWorkspacePage() {
                   </div>
                   <span className="badge badge-blue">{app.status}</span>
                 </div>
+                {(app.cv_file || app.extra_document) && (
+                  <div style={{ marginTop: "0.6rem", display: "flex", flexWrap: "wrap", gap: "0.75rem", fontSize: "0.84rem" }}>
+                    {app.cv_file && (
+                      <a href={app.cv_file} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", color: "var(--primary)" }}>
+                        <FileText size={14} /> CV joint
+                      </a>
+                    )}
+                    {app.extra_document && (
+                      <a href={app.extra_document} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", color: "var(--primary)" }}>
+                        <Paperclip size={14} /> Pièce jointe
+                      </a>
+                    )}
+                  </div>
+                )}
                 {app.status_history.length > 0 && (
                   <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--border)", fontSize: "0.84rem" }}>
                     <strong>Historique :</strong>
@@ -243,155 +297,206 @@ export default function CandidateWorkspacePage() {
       )}
 
       {tab === "profile" && profile && (
-        <form onSubmit={handleSaveProfile} className="card" style={{ display: "flex", flexDirection: "column", gap: "1rem", maxWidth: "740px" }}>
-          <div>
-            <label className="label">Titre professionnel</label>
-            <input
-              className="input"
-              value={profile.headline}
-              onChange={(e) => setProfile({ ...profile, headline: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className="label">Compétences (séparées par des virgules)</label>
-            <input
-              className="input"
-              value={skillsInput}
-              onChange={(e) => setSkillsInput(e.target.value)}
-              placeholder="Python, Django, React, PostgreSQL"
-            />
-          </div>
-          <div className="grid grid-2">
+        <div className="grid grid-2" style={{ alignItems: "start" }}>
+          <form onSubmit={handleSaveProfile} className="card" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
             <div>
-              <label className="label">Années d&apos;expérience</label>
+              <label className="label">Titre professionnel</label>
               <input
-                type="number"
                 className="input"
-                min={0}
-                value={profile.years_of_experience}
-                onChange={(e) => setProfile({ ...profile, years_of_experience: Number(e.target.value) })}
+                value={profile.headline}
+                onChange={(e) => setProfile({ ...profile, headline: e.target.value })}
               />
             </div>
             <div>
-              <label className="label">Niveau d&apos;études</label>
-              <select
-                className="select"
-                value={profile.education_level}
-                onChange={(e) => setProfile({ ...profile, education_level: e.target.value })}
-              >
-                <option value="bac">Baccalauréat</option>
-                <option value="bac_2">Bac+2 (BTS / DUT)</option>
-                <option value="licence">Licence / Bachelor</option>
-                <option value="master">Master / Ingénieur</option>
-                <option value="doctorat">Doctorat</option>
-              </select>
+              <label className="label">Compétences (séparées par des virgules)</label>
+              <input
+                className="input"
+                value={skillsInput}
+                onChange={(e) => setSkillsInput(e.target.value)}
+                placeholder="Python, Django, React, PostgreSQL"
+              />
             </div>
+            <div className="grid grid-2">
+              <div>
+                <label className="label">Années d&apos;expérience</label>
+                <input
+                  type="number"
+                  className="input"
+                  min={0}
+                  value={profile.years_of_experience}
+                  onChange={(e) => setProfile({ ...profile, years_of_experience: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="label">Niveau d&apos;études</label>
+                <select
+                  className="select"
+                  value={profile.education_level}
+                  onChange={(e) => setProfile({ ...profile, education_level: e.target.value })}
+                >
+                  <option value="bac">Baccalauréat</option>
+                  <option value="bac_2">Bac+2 (BTS / DUT)</option>
+                  <option value="licence">Licence / Bachelor</option>
+                  <option value="master">Master / Ingénieur</option>
+                  <option value="doctorat">Doctorat</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="label">Présentation / Bio</label>
+              <textarea
+                className="textarea"
+                rows={4}
+                value={profile.bio}
+                onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+              />
+            </div>
+            <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
+              Enregistrer mon profil
+            </button>
+          </form>
+
+          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+            <div>
+              <h3 style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                <Paperclip size={17} /> CV & pièces jointes
+              </h3>
+              <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", marginTop: "0.3rem" }}>
+                Ajoutez votre CV au profil : il sera réutilisé par PrimeCV et joint à vos candidatures.
+              </p>
+            </div>
+
+            {profile.cv_file ? (
+              <a href={profile.cv_file} target="_blank" rel="noreferrer" className="badge badge-green" style={{ alignSelf: "flex-start" }}>
+                <FileText size={14} /> CV actuel
+              </a>
+            ) : (
+              <p style={{ fontSize: "0.86rem", color: "var(--text-muted)" }}>Aucun CV enregistré.</p>
+            )}
+
+            <label className="label" htmlFor="profile-cv">
+              {uploadingCv ? "Envoi en cours..." : "Remplacer / ajouter un CV (PDF, DOCX)"}
+            </label>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <input
+                id="profile-cv"
+                type="file"
+                accept=".pdf,.doc,.docx"
+                disabled={uploadingCv}
+                onChange={(e) => handleCvUpload(e.target.files?.[0] || null)}
+              />
+              <Upload size={16} color="var(--text-muted)" />
+            </div>
+            <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+              Taille maximale et formats contrôlés par la plateforme. Vous pourrez aussi joindre un document
+              complémentaire au moment de postuler.
+            </p>
           </div>
-          <div>
-            <label className="label">Présentation / Bio</label>
-            <textarea
-              className="textarea"
-              rows={4}
-              value={profile.bio}
-              onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-            />
-          </div>
-          <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-            Enregistrer mon profil
-          </button>
-        </form>
+        </div>
       )}
 
       {tab === "ai" && (
-        <div className="grid grid-3" style={{ alignItems: "start" }}>
-          {/* PrimeCV */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <h3 style={{ fontWeight: 700 }}>PrimeCV — Assistance au CV</h3>
-            <textarea
-              className="textarea"
-              rows={4}
-              placeholder="Collez un extrait de votre CV ou vos expériences (ex: J'ai fait une API Python...)"
-              value={cvText}
-              onChange={(e) => setCvText(e.target.value)}
-            />
-            <button type="button" onClick={runPrimeCV} className="btn btn-primary btn-sm">
-              Analyser & Améliorer
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          <div className="tabs" style={{ marginBottom: 0 }}>
+            <button className={`tab-btn ${aiTab === "cv" ? "active" : ""}`} onClick={() => setAiTab("cv")}>
+              <FileText size={14} /> PrimeCV
             </button>
-            {cvResult && (
-              <div style={{ fontSize: "0.84rem", background: "var(--surface-muted)", padding: "0.75rem", borderRadius: "10px" }}>
-                <div><strong>Score complétude :</strong> {String(cvResult.completeness_score)}%</div>
-                <div style={{ marginTop: "0.35rem" }}><strong>Accroche :</strong> {String(cvResult.improved_headline)}</div>
-                <div style={{ marginTop: "0.35rem" }}>
-                  <strong>Conseils :</strong> {(cvResult.recommendations as string[] | undefined)?.join(" • ")}
-                </div>
-              </div>
-            )}
+            <button className={`tab-btn ${aiTab === "letter" ? "active" : ""}`} onClick={() => setAiTab("letter")}>
+              <Mail size={14} /> PrimeLettre
+            </button>
+            <button className={`tab-btn ${aiTab === "career" ? "active" : ""}`} onClick={() => setAiTab("career")}>
+              <Sparkles size={14} /> PrimeCareer
+            </button>
+            <button className={`tab-btn ${aiTab === "interview" ? "active" : ""}`} onClick={() => setAiTab("interview")}>
+              <Cpu size={14} /> PrimeInterview
+            </button>
           </div>
 
-          {/* PrimeCareer */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <h3 style={{ fontWeight: 700 }}>PrimeCareer — Orientation</h3>
-            <input
-              className="input"
-              placeholder="Objectif métier (ex: Full-Stack, Data)"
-              value={careerGoal}
-              onChange={(e) => setCareerGoal(e.target.value)}
+          {aiTab === "cv" && (
+            <PrimeCVWorkspace
+              families={jobFamilies}
+              opportunities={opportunities}
+              profile={profile}
             />
-            <button type="button" onClick={runPrimeCareer} className="btn btn-primary btn-sm">
-              Analyser mon parcours
-            </button>
-            {careerResult && (
-              <div style={{ fontSize: "0.84rem", background: "var(--surface-muted)", padding: "0.75rem", borderRadius: "10px" }}>
-                <div>
-                  <strong>Compétences demandées à acquérir :</strong>{" "}
-                  {(careerResult.priority_skills_to_learn as string[] | undefined)?.join(", ") || "Aucune lacune majeure"}
-                </div>
-                {(careerResult.recommended_tracks as Array<{ title: string; affinity_percent: number }> | undefined)
-                  ?.slice(0, 2)
-                  .map((t) => (
-                    <div key={t.title} style={{ marginTop: "0.4rem" }}>
-                      • {t.title} ({t.affinity_percent}% affinité)
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
+          )}
 
-          {/* PrimeInterview */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <h3 style={{ fontWeight: 700 }}>PrimeInterview — Simulation</h3>
-            <input
-              className="input"
-              value={interviewRole}
-              onChange={(e) => setInterviewRole(e.target.value)}
+          {aiTab === "letter" && (
+            <PrimeCoverLetterWorkspace
+              families={jobFamilies}
+              opportunities={opportunities}
+              profile={profile}
             />
-            <button type="button" onClick={runGenerateQuestions} className="btn btn-primary btn-sm">
-              Générer des questions
-            </button>
-            {questions.length > 0 && (
-              <>
-                <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>{questions[0].question}</div>
-                <textarea
-                  className="textarea"
-                  rows={3}
-                  placeholder="Rédigez votre réponse (méthode STAR)..."
-                  value={answerText}
-                  onChange={(e) => setAnswerText(e.target.value)}
-                />
-                <button type="button" onClick={runEvaluateAnswer} className="btn btn-accent btn-sm">
-                  Évaluer ma réponse
-                </button>
-              </>
-            )}
-            {evalResult && (
-              <div style={{ fontSize: "0.84rem", background: "var(--accent-soft)", padding: "0.75rem", borderRadius: "10px" }}>
-                <div><strong>Note globale :</strong> {String(evalResult.overall_score)}/100</div>
-                <div style={{ marginTop: "0.3rem" }}>
-                  {(evalResult.feedback as string[] | undefined)?.join(" ")}
+          )}
+
+          {aiTab === "career" && (
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.85rem", maxWidth: "640px" }}>
+              <h3 style={{ fontWeight: 700 }}>PrimeCareer — Orientation</h3>
+              <p style={{ fontSize: "0.86rem", color: "var(--text-muted)" }}>
+                Comparez votre profil aux exigences du marché et identifiez les compétences à acquérir.
+              </p>
+              <input
+                className="input"
+                placeholder="Objectif métier (ex: Full-Stack, Data)"
+                value={careerGoal}
+                onChange={(e) => setCareerGoal(e.target.value)}
+              />
+              <button type="button" onClick={runPrimeCareer} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
+                Analyser mon parcours
+              </button>
+              {careerResult && (
+                <div style={{ fontSize: "0.86rem", background: "var(--surface-muted)", padding: "0.85rem", borderRadius: "12px" }}>
+                  <div>
+                    <strong>Compétences demandées à acquérir :</strong>{" "}
+                    {(careerResult.priority_skills_to_learn as string[] | undefined)?.join(", ") || "Aucune lacune majeure"}
+                  </div>
+                  {(careerResult.recommended_tracks as Array<{ title: string; affinity_percent: number }> | undefined)
+                    ?.slice(0, 3)
+                    .map((t) => (
+                      <div key={t.title} style={{ marginTop: "0.4rem" }}>
+                        • {t.title} ({t.affinity_percent}% affinité)
+                      </div>
+                    ))}
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
+
+          {aiTab === "interview" && (
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.85rem", maxWidth: "720px" }}>
+              <h3 style={{ fontWeight: 700 }}>PrimeInterview — Simulation d&apos;entretien</h3>
+              <input
+                className="input"
+                value={interviewRole}
+                onChange={(e) => setInterviewRole(e.target.value)}
+              />
+              <button type="button" onClick={runGenerateQuestions} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
+                Générer des questions
+              </button>
+              {questions.length > 0 && (
+                <>
+                  <div style={{ fontSize: "0.88rem", fontWeight: 600 }}>{questions[0].question}</div>
+                  <textarea
+                    className="textarea"
+                    rows={4}
+                    placeholder="Rédigez votre réponse (méthode STAR)..."
+                    value={answerText}
+                    onChange={(e) => setAnswerText(e.target.value)}
+                  />
+                  <button type="button" onClick={runEvaluateAnswer} className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
+                    Évaluer ma réponse
+                  </button>
+                </>
+              )}
+              {evalResult && (
+                <div style={{ fontSize: "0.86rem", background: "var(--accent-soft)", padding: "0.85rem", borderRadius: "12px" }}>
+                  <div><strong>Note globale :</strong> {String(evalResult.overall_score)}/100</div>
+                  <div style={{ marginTop: "0.3rem" }}>
+                    {(evalResult.feedback as string[] | undefined)?.join(" ")}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
