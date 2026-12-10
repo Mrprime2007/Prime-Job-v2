@@ -44,8 +44,8 @@ export function Navbar() {
     <header className="navbar">
       <div className="container navbar-inner">
         <Link href="/" className="brand">
-          <span className="brand-mark">PJ</span>
-          <span>Prime Job V2</span>
+          <img src="/logo.png" alt="" className="brand-logo" />
+          <span>Prime Job</span>
         </Link>
 
         <nav className="nav-links">

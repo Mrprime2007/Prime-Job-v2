@@ -43,7 +43,7 @@ export default function RegisterPage() {
     <div className="container" style={{ maxWidth: "560px", paddingTop: "2.5rem" }}>
       <div className="card">
         <h1 style={{ fontSize: "1.5rem", fontWeight: 800, marginBottom: "0.35rem" }}>
-          Créer un compte Prime Job V2
+          Créer un compte Prime Job
         </h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1.25rem" }}>
           Choisissez votre profil pour accéder aux fonctionnalités adaptées.

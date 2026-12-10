@@ -196,9 +196,9 @@ SIMPLE_JWT = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Prime Job V2 API",
+    "TITLE": "Prime Job API",
     "DESCRIPTION": (
-        "API RESTful de la plateforme Prime Job V2 : emploi, stages, services "
+        "API RESTful de la plateforme Prime Job : emploi, stages, services "
         "professionnels, candidatures, supervision et modules d'intelligence artificielle."
     ),
     "VERSION": "2.0.0",

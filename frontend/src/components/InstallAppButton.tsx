@@ -62,7 +62,7 @@ export function InstallAppButton({ compact = false }: { compact?: boolean }) {
         type="button"
         onClick={handleInstall}
         className={compact ? "btn btn-secondary btn-sm" : "btn btn-accent"}
-        title="Installer Prime Job V2 sur PC ou téléphone"
+        title="Installer Prime Job sur PC ou téléphone"
       >
         {compact ? <Download size={15} /> : <Smartphone size={16} />}
         <span>{compact ? "Installer" : "Télécharger l'app (PC & Mobile)"}</span>
@@ -83,10 +83,10 @@ export function InstallAppButton({ compact = false }: { compact?: boolean }) {
         >
           <div className="card" style={{ maxWidth: "460px", width: "100%" }}>
             <h3 style={{ fontSize: "1.15rem", fontWeight: 800, marginBottom: "0.5rem" }}>
-              Installer Prime Job V2 sur votre appareil
+              Installer Prime Job sur votre appareil
             </h3>
             <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", marginBottom: "0.85rem" }}>
-              Prime Job V2 est une application web progressive (PWA) installable sans store :
+              Prime Job est une application web progressive (PWA) installable sans store :
             </p>
             <ul style={{ paddingLeft: "1.2rem", fontSize: "0.88rem", color: "var(--text-muted)", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
               <li><strong>PC (Chrome / Edge) :</strong> cliquez sur l&apos;icône d&apos;installation dans la barre d&apos;adresse (en haut à droite).</li>

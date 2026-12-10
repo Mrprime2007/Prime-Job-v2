@@ -1,4 +1,4 @@
-const CACHE_NAME = "prime-job-v2-shell-v1";
+const CACHE_NAME = "prime-job-shell-v2";
 const SHELL_URLS = ["/", "/opportunites", "/services", "/connexion", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

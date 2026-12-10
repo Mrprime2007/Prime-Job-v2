@@ -1,20 +1,21 @@
 "use client";
 
 import { CSSProperties, useEffect, useRef, useState } from "react";
-import { CloudRain, Droplets, Flower2, Leaf, Power, Snowflake, Sparkles } from "lucide-react";
+import { CloudRain, Droplets, Flower2, Leaf, Power, Snowflake, Sparkles, Sun } from "lucide-react";
 
-type Season = "auto" | "hiver" | "automne" | "printemps" | "pluie" | "rosee" | "off";
+type Season = "auto" | "hiver" | "printemps" | "ete" | "automne" | "pluie" | "rosee" | "off";
 type ActiveSeason = Exclude<Season, "auto" | "off"> | "off";
 
 const STORAGE_KEY = "primejob_ambient";
 
-const MODES: Season[] = ["auto", "hiver", "automne", "printemps", "pluie", "rosee", "off"];
+const MODES: Season[] = ["auto", "hiver", "printemps", "ete", "automne", "pluie", "rosee", "off"];
 
 const LABELS: Record<Season, string> = {
   auto: "Automatique selon la saison",
   hiver: "Hiver — neige",
-  automne: "Automne — feuilles",
   printemps: "Printemps — pétales",
+  ete: "Été — soleil & pollen",
+  automne: "Automne — feuilles",
   pluie: "Pluie",
   rosee: "Rosée du matin",
   off: "Ambiance désactivée",
@@ -23,8 +24,9 @@ const LABELS: Record<Season, string> = {
 const ICONS = {
   auto: Sparkles,
   hiver: Snowflake,
-  automne: Leaf,
   printemps: Flower2,
+  ete: Sun,
+  automne: Leaf,
   pluie: CloudRain,
   rosee: Droplets,
   off: Power,
@@ -32,8 +34,9 @@ const ICONS = {
 
 const COUNTS: Record<Exclude<ActiveSeason, "off">, number> = {
   hiver: 56,
-  automne: 28,
   printemps: 34,
+  ete: 30,
+  automne: 28,
   pluie: 68,
   rosee: 22,
 };
@@ -50,11 +53,21 @@ interface Particle {
   blur: number;
 }
 
+interface RestingFlake {
+  id: string;
+  x: number;
+  y: number;
+  size: number;
+  opacity: number;
+  delay: number;
+  duration: number;
+}
+
 function resolveAutoSeason(): ActiveSeason {
   const month = new Date().getMonth(); // 0 = janvier
   if (month === 11 || month <= 1) return "hiver";
   if (month <= 4) return "printemps";
-  if (month <= 7) return "pluie";
+  if (month <= 7) return "ete";
   return "automne";
 }
 
@@ -69,7 +82,9 @@ function createParticles(season: Exclude<ActiveSeason, "off">, count: number): P
             ? 10 + Math.random() * 9
             : season === "printemps"
               ? 9 + Math.random() * 7
-              : 8 + Math.random() * 7;
+              : season === "ete"
+                ? 11 + Math.random() * 8
+                : 8 + Math.random() * 7;
 
     const size =
       season === "pluie"
@@ -80,29 +95,58 @@ function createParticles(season: Exclude<ActiveSeason, "off">, count: number): P
             ? 8 + Math.random() * 8
             : season === "printemps"
               ? 5 + Math.random() * 5
-              : 6 + Math.random() * 10;
+              : season === "ete"
+                ? 4 + Math.random() * 6
+                : 6 + Math.random() * 10;
 
-    const drift = (Math.random() * 2 - 1) * (season === "pluie" ? 8 : season === "rosee" ? 18 : 48);
+    const drift = (Math.random() * 2 - 1) * (season === "pluie" ? 8 : season === "rosee" ? 18 : season === "ete" ? 34 : 48);
+
+    const floating = season === "rosee" || season === "ete";
 
     return {
       id: `${season}-${index}`,
       left: Math.random() * 100,
-      top: season === "rosee" ? 8 + Math.random() * 84 : -12 - Math.random() * 8,
+      top: floating ? 6 + Math.random() * 84 : -12 - Math.random() * 8,
       size,
       // Un délai négatif répartit immédiatement les particules dans leur chute.
       delay: -Math.random() * duration,
       duration,
       drift,
-      opacity: season === "pluie" ? 0.3 + Math.random() * 0.35 : 0.45 + Math.random() * 0.4,
-      blur: season === "rosee" ? Math.random() * 2 : season === "hiver" ? Math.random() * 0.6 : 0,
+      opacity:
+        season === "pluie"
+          ? 0.3 + Math.random() * 0.35
+          : season === "ete"
+            ? 0.35 + Math.random() * 0.4
+            : 0.45 + Math.random() * 0.4,
+      blur:
+        season === "rosee"
+          ? Math.random() * 2
+          : season === "hiver"
+            ? Math.random() * 0.6
+            : season === "ete"
+              ? Math.random() * 1.4
+              : 0,
     };
   });
+}
+
+function createRestingFlakes(count: number): RestingFlake[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `rest-${index}`,
+    x: Math.random() * 100,
+    y: Math.random() * 16,
+    size: 2.5 + Math.random() * 4,
+    opacity: 0.55 + Math.random() * 0.4,
+    delay: -Math.random() * 5,
+    duration: 2.6 + Math.random() * 3.2,
+  }));
 }
 
 export function AmbientLayer() {
   const [mode, setMode] = useState<Season>("auto");
   const [resolved, setResolved] = useState<ActiveSeason>("hiver");
   const [particles, setParticles] = useState<Particle[]>([]);
+  const [restingFlakes, setRestingFlakes] = useState<RestingFlake[]>([]);
   const [mounted, setMounted] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [label, setLabel] = useState<string | null>(null);
@@ -136,12 +180,16 @@ export function AmbientLayer() {
 
     if (active === "off" || reducedMotion) {
       setParticles([]);
+      setRestingFlakes([]);
       return;
     }
 
     const mobile = window.matchMedia("(max-width: 768px)").matches;
     const count = Math.max(8, Math.round(COUNTS[active] * (mobile ? 0.55 : 1)));
     setParticles(createParticles(active, count));
+    setRestingFlakes(
+      active === "hiver" ? createRestingFlakes(mobile ? 14 : 26) : []
+    );
   }, [mode, mounted, reducedMotion]);
 
   useEffect(() => {
@@ -184,6 +232,28 @@ export function AmbientLayer() {
                   "--drift": `${particle.drift}px`,
                   "--opacity": particle.opacity.toFixed(2),
                   "--blur": `${particle.blur}px`,
+                } as CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {resolved === "hiver" && (
+        <div className="ambient-ground" aria-hidden="true">
+          <div className="ambient-snowbank" />
+          {restingFlakes.map((flake) => (
+            <span
+              key={flake.id}
+              className="ambient-snow-rest"
+              style={
+                {
+                  "--x": `${flake.x}%`,
+                  "--y": `${flake.y}px`,
+                  "--size": `${flake.size}px`,
+                  "--opacity": flake.opacity.toFixed(2),
+                  "--delay": `${flake.delay}s`,
+                  "--duration": `${flake.duration}s`,
                 } as CSSProperties
               }
             />

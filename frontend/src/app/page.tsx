@@ -56,7 +56,7 @@ export default function HomePage() {
             Trouvez votre prochaine opportunité ou le bon prestataire, propulsé par l&apos;IA.
           </h1>
           <p className="hero-subtitle">
-            Prime Job V2 réunit chercheurs d&apos;emploi, étudiants, entreprises et prestataires de
+            Prime Job réunit chercheurs d&apos;emploi, étudiants, entreprises et prestataires de
             services au Cameroun et en Afrique autour d&apos;outils intelligents : PrimeMatch,
             PrimeCV, PrimeCareer, PrimeInterview et PrimeSearch.
           </p>

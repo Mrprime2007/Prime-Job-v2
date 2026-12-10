@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Send, Sparkles, X } from "lucide-react";
+import { Send, X } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
@@ -15,7 +15,7 @@ interface AssistantResponse {
 
 const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
   VISITEUR: [
-    "Par où commencer sur Prime Job V2 ?",
+    "Par où commencer sur Prime Job ?",
     "Quel compte choisir ?",
   ],
   CANDIDAT: [
@@ -89,7 +89,7 @@ export function PrimeAssistantWidget() {
         className="assistant-fab"
         aria-label="Ouvrir PrimeAssistant IA"
       >
-        <Sparkles size={19} />
+        <img src="/logo.png" alt="" className="assistant-fab-logo" />
         <span>PrimeAssistant IA</span>
       </button>
 
@@ -105,9 +105,7 @@ export function PrimeAssistantWidget() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <span className="brand-mark" style={{ width: "30px", height: "30px", fontSize: "0.8rem" }}>
-                <Bot size={16} />
-              </span>
+              <img src="/logo.png" alt="" className="brand-logo" style={{ height: "28px" }} />
               <div>
                 <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>PrimeAssistant IA</div>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>

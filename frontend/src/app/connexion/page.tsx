@@ -35,7 +35,7 @@ export default function LoginPage() {
       <div className="card">
         <h1 style={{ fontSize: "1.5rem", fontWeight: 800, marginBottom: "0.35rem" }}>Connexion</h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1.25rem" }}>
-          Accédez à votre espace personnel Prime Job V2.
+          Accédez à votre espace personnel Prime Job.
         </p>
 
         {error && (

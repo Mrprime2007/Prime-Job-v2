@@ -14,7 +14,12 @@ export function Footer() {
         }}
       >
         <div>
-          <strong style={{ color: "var(--text)" }}>Prime Job V2</strong> — Plateforme intelligente
+          <img
+            src="/logo.png"
+            alt=""
+            style={{ height: "22px", width: "auto", verticalAlign: "middle", marginRight: "0.45rem" }}
+          />
+          <strong style={{ color: "var(--text)" }}>Prime Job</strong> — Plateforme intelligente
           dédiée à l&apos;emploi, aux stages et aux services professionnels.
         </div>
         <div style={{ display: "flex", gap: "1.25rem" }}>

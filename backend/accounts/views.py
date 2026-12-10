@@ -163,7 +163,7 @@ class PasswordResetRequestView(APIView):
         if user:
             reset_token = PasswordResetToken.create_for_user(user)
             send_mail(
-                subject="Prime Job V2 — Réinitialisation de mot de passe",
+                subject="Prime Job — Réinitialisation de mot de passe",
                 message=f"Votre code de réinitialisation : {reset_token.token}",
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[user.email],

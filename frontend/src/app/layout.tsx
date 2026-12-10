@@ -8,18 +8,18 @@ import { PrimeAssistantWidget } from "@/components/PrimeAssistantWidget";
 import { AmbientLayer } from "@/components/AmbientLayer";
 
 export const metadata: Metadata = {
-  title: "Prime Job V2 — Emploi, Stages & Services Professionnels",
+  title: "Prime Job — Emploi, Stages & Services Professionnels",
   description:
     "Plateforme web intelligente dédiée à l'emploi, aux stages et aux services professionnels au Cameroun et en Afrique.",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: "/icon-192.png",
+    apple: "/apple-icon.png",
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Prime Job V2",
+    title: "Prime Job",
   },
 };
 

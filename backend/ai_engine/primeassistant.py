@@ -47,7 +47,7 @@ def generate_role_advice(user, question: str = "") -> dict:
             )
         if clean_q:
             llm_res = try_llm_json(
-                "Tu es PrimeAssistant, conseiller carrière bienveillant sur Prime Job V2. Retourne un JSON {answer, tips, next_actions}.",
+                "Tu es PrimeAssistant, conseiller carrière bienveillant sur Prime Job. Retourne un JSON {answer, tips, next_actions}.",
                 f"Profil candidat: {skills}, {profile.years_of_experience} ans d'exp. Question: {clean_q}",
             )
             if llm_res and "answer" in llm_res:
@@ -145,7 +145,7 @@ def generate_role_advice(user, question: str = "") -> dict:
     return {
         "role": "VISITEUR",
         "answer": (
-            f"Bienvenue sur Prime Job V2 ! {total_opps} opportunités (emplois et stages) et "
+            f"Bienvenue sur Prime Job ! {total_opps} opportunités (emplois et stages) et "
             f"{total_services} services professionnels sont actuellement disponibles."
         ),
         "tips": [

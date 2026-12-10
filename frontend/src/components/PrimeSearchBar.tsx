@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { FormEvent, useState } from "react";
 
 interface PrimeSearchBarProps {
@@ -28,7 +28,7 @@ export function PrimeSearchBar({ initialQuery = "", loading = false, onSearch }:
   return (
     <div>
       <form onSubmit={handleSubmit} className="primesearch-box">
-        <Sparkles size={20} color="var(--primary)" style={{ marginLeft: "0.5rem", flexShrink: 0 }} />
+        <img src="/logo.png" alt="" className="primesearch-logo" />
         <input
           type="text"
           className="primesearch-input"
