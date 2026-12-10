@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./animations.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PrimeAssistantWidget } from "@/components/PrimeAssistantWidget";
+import { AmbientLayer } from "@/components/AmbientLayer";
 
 export const metadata: Metadata = {
   title: "Prime Job V2 — Emploi, Stages & Services Professionnels",
@@ -36,6 +38,7 @@ export default function RootLayout({
   return (
     <html lang="fr" suppressHydrationWarning>
       <body>
+        <AmbientLayer />
         <AuthProvider>
           <Navbar />
           <main style={{ minHeight: "calc(100vh - 210px)" }}>{children}</main>

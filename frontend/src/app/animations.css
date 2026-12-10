@@ -1,0 +1,444 @@
+/* ==========================================================================
+   Prime Job V2 — Couche d'ambiance & micro-animations
+   Centralisé ici pour rester facile à personnaliser.
+   Variables réglables :
+     --ambient-opacity : intensité globale des particules (0 → 1)
+     --ambient-blur    : flou de base des particules
+   Les animations sont désactivées si l'utilisateur préfère réduire les
+   mouvements (prefers-reduced-motion), et la couche n'est pas montée dans
+   ce cas côté React.
+   ========================================================================== */
+
+:root {
+  --ambient-opacity: 0.8;
+  --ambient-blur: 0.3px;
+}
+
+/* La couche reste derrière le contenu pour ne jamais gêner la lecture. */
+.ambient-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+main,
+.footer {
+  position: relative;
+  z-index: 1;
+}
+
+.ambient-particle {
+  position: absolute;
+  display: block;
+  top: var(--top, -12vh);
+  left: var(--left, 50%);
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  opacity: calc(var(--opacity, 0.6) * var(--ambient-opacity));
+  filter: blur(var(--ambient-blur));
+  will-change: transform, opacity;
+}
+
+/* --------------------------------------------------------------------------
+   Hiver — neige
+   -------------------------------------------------------------------------- */
+.ambient-hiver {
+  background: radial-gradient(circle at 50% -10%, rgba(147, 197, 253, 0.06), transparent 65%);
+}
+
+.ambient-hiver .ambient-particle {
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 32%, #ffffff 0%, #dbeafe 65%, #a5b4fc 100%);
+  box-shadow: 0 0 6px rgba(129, 140, 248, 0.35);
+  animation: ambient-snow var(--duration, 12s) linear var(--delay, 0s) infinite;
+}
+
+@keyframes ambient-snow {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--drift, 20px), 55vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift, 20px) * -0.5), 112vh, 0) rotate(360deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Automne — feuilles
+   -------------------------------------------------------------------------- */
+.ambient-automne {
+  background: radial-gradient(circle at 85% -5%, rgba(251, 146, 60, 0.07), transparent 60%);
+}
+
+.ambient-automne .ambient-particle {
+  border-radius: 0 65% 0 65%;
+  background: linear-gradient(135deg, #fbbf24, #d97706);
+  animation: ambient-leaf var(--duration, 14s) ease-in-out var(--delay, 0s) infinite;
+}
+
+.ambient-automne .ambient-particle:nth-child(3n) {
+  background: linear-gradient(135deg, #fb923c, #ea580c);
+}
+
+.ambient-automne .ambient-particle:nth-child(3n + 1) {
+  background: linear-gradient(135deg, #facc15, #ca8a04);
+}
+
+.ambient-automne .ambient-particle:nth-child(4n) {
+  border-radius: 60% 0 60% 0;
+}
+
+@keyframes ambient-leaf {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate3d(calc(var(--drift, 30px) * 0.6), 25vh, 0) rotate(95deg);
+  }
+  50% {
+    transform: translate3d(var(--drift, 30px), 55vh, 0) rotate(200deg);
+  }
+  75% {
+    transform: translate3d(calc(var(--drift, 30px) * 0.35), 85vh, 0) rotate(300deg);
+  }
+  100% {
+    transform: translate3d(0, 112vh, 0) rotate(380deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Printemps — pétales et herbe
+   -------------------------------------------------------------------------- */
+.ambient-printemps {
+  background: radial-gradient(circle at 20% 100%, rgba(52, 211, 153, 0.07), transparent 55%);
+}
+
+.ambient-printemps::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 110px;
+  background:
+    radial-gradient(ellipse at 12% 100%, rgba(16, 185, 129, 0.22), transparent 62%),
+    radial-gradient(ellipse at 42% 100%, rgba(52, 211, 153, 0.18), transparent 62%),
+    radial-gradient(ellipse at 72% 100%, rgba(16, 185, 129, 0.2), transparent 62%),
+    radial-gradient(ellipse at 92% 100%, rgba(52, 211, 153, 0.16), transparent 62%);
+  transform-origin: bottom center;
+  animation: ambient-grass 7s ease-in-out infinite alternate;
+}
+
+.ambient-printemps .ambient-particle {
+  border-radius: 55% 0 55% 55%;
+  background: radial-gradient(circle at 35% 35%, #fff1f2 0%, #fbcfe8 55%, #f472b6 100%);
+  animation: ambient-petal var(--duration, 12s) ease-in-out var(--delay, 0s) infinite;
+}
+
+.ambient-printemps .ambient-particle:nth-child(4n) {
+  background: radial-gradient(circle at 35% 35%, #f0fdf4 0%, #bbf7d0 55%, #34d399 100%);
+}
+
+@keyframes ambient-petal {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(calc(var(--drift, 24px) * 0.8), 33vh, 0) rotate(120deg);
+  }
+  66% {
+    transform: translate3d(var(--drift, 24px), 70vh, 0) rotate(240deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift, 24px) * 0.2), 112vh, 0) rotate(340deg);
+  }
+}
+
+@keyframes ambient-grass {
+  from {
+    transform: scaleY(0.94) skewX(-0.6deg);
+    opacity: 0.75;
+  }
+  to {
+    transform: scaleY(1.05) skewX(0.6deg);
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Pluie
+   -------------------------------------------------------------------------- */
+.ambient-pluie {
+  background: linear-gradient(180deg, rgba(30, 64, 175, 0.05), transparent 40%);
+}
+
+.ambient-pluie .ambient-particle {
+  width: 1.5px;
+  height: var(--size, 14px);
+  border-radius: 999px;
+  background: linear-gradient(to bottom, rgba(147, 197, 253, 0), rgba(96, 165, 250, 0.75));
+  animation: ambient-rain var(--duration, 1.2s) linear var(--delay, 0s) infinite;
+}
+
+@keyframes ambient-rain {
+  0% {
+    transform: translate3d(0, -16vh, 0);
+  }
+  100% {
+    transform: translate3d(var(--drift, 6px), 114vh, 0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Rosée — gouttes lumineuses flottantes
+   -------------------------------------------------------------------------- */
+.ambient-rosee {
+  background: radial-gradient(circle at 50% 100%, rgba(125, 211, 252, 0.06), transparent 60%);
+}
+
+.ambient-rosee .ambient-particle {
+  top: var(--top, 50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 32%,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(186, 230, 253, 0.5) 45%,
+    rgba(125, 211, 252, 0.12) 70%,
+    transparent 72%
+  );
+  box-shadow: 0 0 18px rgba(125, 211, 252, 0.28);
+  animation: ambient-dew var(--duration, 11s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+@keyframes ambient-dew {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: calc(var(--opacity, 0.5) * var(--ambient-opacity) * 0.45);
+  }
+  100% {
+    transform: translate3d(var(--drift, 14px), -16vh, 0) scale(1.18);
+    opacity: calc(var(--opacity, 0.5) * var(--ambient-opacity));
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Contrôle discret de l'ambiance
+   -------------------------------------------------------------------------- */
+.ambient-control-wrap {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ambient-control {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-glass);
+  color: var(--text-muted);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.ambient-control:hover {
+  transform: translateY(-2px) rotate(-6deg);
+  color: var(--primary);
+  border-color: var(--primary-vivid);
+}
+
+.ambient-control:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.ambient-label {
+  padding: 0.34rem 0.7rem;
+  border-radius: 999px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  animation: ambient-label-in 0.22s ease both;
+}
+
+@keyframes ambient-label-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Transitions de page & micro-animations
+   -------------------------------------------------------------------------- */
+@keyframes page-transition-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fab-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-transition {
+    animation: page-transition-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .card {
+    animation: card-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .card:nth-child(2) {
+    animation-delay: 0.045s;
+  }
+  .card:nth-child(3) {
+    animation-delay: 0.09s;
+  }
+  .card:nth-child(4) {
+    animation-delay: 0.135s;
+  }
+  .card:nth-child(5) {
+    animation-delay: 0.18s;
+  }
+  .card:nth-child(6) {
+    animation-delay: 0.225s;
+  }
+
+  .hero > * {
+    animation: hero-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .hero > *:nth-child(2) {
+    animation-delay: 0.09s;
+  }
+  .hero > *:nth-child(3) {
+    animation-delay: 0.18s;
+  }
+  .hero > *:nth-child(4) {
+    animation-delay: 0.27s;
+  }
+
+  .badge {
+    animation: badge-in 0.35s ease both;
+  }
+
+  .assistant-fab {
+    animation: fab-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Soulignement fluide des liens de navigation */
+  .nav-links a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -3px;
+    height: 2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--primary), var(--cyan));
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nav-links a:hover::after,
+  .nav-links a.active::after {
+    transform: scaleX(1);
+  }
+
+  /* Reflet subtil sur les boutons principaux */
+  .btn-primary {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    top: -40%;
+    left: -60%;
+    width: 45%;
+    height: 180%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+    transform: translateX(-120%) skewX(-18deg);
+    transition: transform 0.55s ease;
+    pointer-events: none;
+  }
+
+  .btn-primary:hover::after {
+    transform: translateX(340%) skewX(-18deg);
+  }
+
+  .tab-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .progress-fill {
+    transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
