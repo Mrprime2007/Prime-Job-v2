@@ -1,0 +1,355 @@
+import pytest
+from django.contrib.auth import get_user_model
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from accounts.models import CandidateProfile, CompanyProfile, ProviderProfile, Skill, UserRole
+from opportunities.models import Opportunity
+from services.models import ServiceOffering
+
+User = get_user_model()
+
+
+@pytest.fixture
+def api_client():
+    return APIClient()
+
+
+@pytest.fixture
+def demo_actors(db):
+    py = Skill.objects.create(name="Python", category="Backend")
+    dj = Skill.objects.create(name="Django", category="Backend")
+    react = Skill.objects.create(name="React", category="Frontend")
+
+    cand_user = User.objects.create_user(
+        email="cand@test.cm",
+        password="StrongPassword123!",
+        first_name="Amina",
+        last_name="Test",
+        role=UserRole.CANDIDAT,
+        city="Yaoundé",
+    )
+    cand_profile = CandidateProfile.objects.create(
+        user=cand_user,
+        headline="Développeuse Python/Django",
+        years_of_experience=2,
+        desired_locations=["Yaoundé"],
+    )
+    cand_profile.skills.set([py, dj])
+
+    rec_user = User.objects.create_user(
+        email="rec@test.cm",
+        password="StrongPassword123!",
+        first_name="Paul",
+        last_name="Recruteur",
+        role=UserRole.RECRUTEUR,
+        city="Yaoundé",
+    )
+    company = CompanyProfile.objects.create(
+        owner=rec_user, name="CamTech", city="Yaoundé", is_verified=True
+    )
+
+    prov_user = User.objects.create_user(
+        email="prov@test.cm",
+        password="StrongPassword123!",
+        first_name="Brice",
+        last_name="Prestataire",
+        role=UserRole.PRESTATAIRE,
+        city="Douala",
+    )
+    provider = ProviderProfile.objects.create(
+        user=prov_user, business_name="Brice Studio", city="Douala"
+    )
+
+    admin_user = User.objects.create_superuser(
+        email="admin@test.cm",
+        password="StrongPassword123!",
+        first_name="Admin",
+        last_name="Root",
+    )
+
+    job = Opportunity.objects.create(
+        opportunity_type=Opportunity.OpportunityType.EMPLOI,
+        company=company,
+        created_by=rec_user,
+        title="Développeur Backend Python",
+        domain="Informatique",
+        description="Conception API Django REST et PostgreSQL.",
+        experience_level=Opportunity.ExperienceLevel.JUNIOR,
+        min_experience_years=1,
+        location_city="Yaoundé",
+        contract_type=Opportunity.ContractType.CDI,
+    )
+    job.required_skills.set([py, dj, react])
+
+    stage = Opportunity.objects.create(
+        opportunity_type=Opportunity.OpportunityType.STAGE,
+        company=company,
+        created_by=rec_user,
+        title="Stage en informatique",
+        domain="Informatique",
+        description="Stage académique développement web à Yaoundé pour étudiant débutant.",
+        experience_level=Opportunity.ExperienceLevel.SANS_EXPERIENCE,
+        min_experience_years=0,
+        location_city="Yaoundé",
+        internship_type=Opportunity.InternshipType.ACADEMIQUE,
+        duration_months=4,
+    )
+    stage.required_skills.set([py])
+
+    service = ServiceOffering.objects.create(
+        provider=provider,
+        title="Création site vitrine Next.js",
+        domain="Développement Web",
+        description="Site professionnel rapide et responsive.",
+        price_xaf=150000,
+        city="Douala",
+    )
+
+    return {
+        "candidate": cand_user,
+        "recruiter": rec_user,
+        "provider": prov_user,
+        "admin": admin_user,
+        "company": company,
+        "job": job,
+        "stage": stage,
+        "service": service,
+    }
+
+
+@pytest.mark.django_db
+def test_register_and_login_flow(api_client):
+    res = api_client.post(
+        "/api/v1/auth/register/",
+        {
+            "email": "nouveau@primejob.cm",
+            "password": "Password2026!",
+            "first_name": "Koffi",
+            "last_name": "Mensah",
+            "role": "CANDIDAT",
+            "city": "Yaoundé",
+        },
+        format="json",
+    )
+    assert res.status_code == status.HTTP_201_CREATED
+    assert "access" in res.data
+    assert res.data["user"]["role"] == "CANDIDAT"
+
+
+@pytest.mark.django_db
+def test_application_lifecycle_and_notifications(api_client, demo_actors):
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    apply_res = api_client.post(
+        "/api/v1/applications/",
+        {
+            "opportunity_id": demo_actors["job"].id,
+            "cover_letter": "Très motivée pour rejoindre CamTech.",
+        },
+        format="json",
+    )
+    assert apply_res.status_code == status.HTTP_201_CREATED
+    assert apply_res.data["match_score"] > 0
+    app_id = apply_res.data["id"]
+
+    # Doublon interdit
+    dup_res = api_client.post(
+        "/api/v1/applications/",
+        {"opportunity_id": demo_actors["job"].id},
+        format="json",
+    )
+    assert dup_res.status_code == status.HTTP_400_BAD_REQUEST
+
+    # Le recruteur fait évoluer le statut
+    api_client.force_authenticate(user=demo_actors["recruiter"])
+    status_res = api_client.patch(
+        f"/api/v1/applications/{app_id}/update_status/",
+        {"status": "preselectionnee", "comment": "Entretien planifié"},
+        format="json",
+    )
+    assert status_res.status_code == status.HTTP_200_OK
+    assert status_res.data["status"] == "preselectionnee"
+    assert len(status_res.data["status_history"]) == 2
+
+
+@pytest.mark.django_db
+def test_services_and_request_workflow(api_client, demo_actors):
+    res = api_client.post(
+        "/api/v1/services/requests/",
+        {
+            "service": demo_actors["service"].id,
+            "requester_name": "Client Entreprise",
+            "requester_email": "client@pme.cm",
+            "message": "Besoin d'un site web sous 2 semaines.",
+            "budget_xaf": 200000,
+        },
+        format="json",
+    )
+    assert res.status_code == status.HTTP_201_CREATED
+    req_id = res.data["id"]
+
+    api_client.force_authenticate(user=demo_actors["provider"])
+    upd = api_client.patch(
+        f"/api/v1/services/requests/{req_id}/update_status/",
+        {"status": "acceptee", "provider_reply": "Disponible dès lundi."},
+        format="json",
+    )
+    assert upd.status_code == status.HTTP_200_OK
+    assert upd.data["status"] == "acceptee"
+
+
+@pytest.mark.django_db
+def test_ai_modules_end_to_end(api_client, demo_actors):
+    # 1. PrimeSearch en langage naturel (public)
+    search_res = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {
+            "query": "Je cherche un stage en informatique à Yaoundé, accessible à un étudiant sans expérience."
+        },
+        format="json",
+    )
+    assert search_res.status_code == status.HTTP_200_OK
+    assert search_res.data["extracted_criteria"]["opportunity_type"] == "STAGE"
+    assert search_res.data["extracted_criteria"]["location"] == "Yaoundé"
+    assert search_res.data["extracted_criteria"]["experience_level"] == "sans_experience"
+    assert search_res.data["count"] >= 1
+
+    # 2. PrimeMatch
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    match_res = api_client.get(f"/api/v1/ai/primematch/{demo_actors['job'].slug}/")
+    assert match_res.status_code == status.HTTP_200_OK
+    assert 0 <= match_res.data["total_score"] <= 100
+    assert "Python" in match_res.data["matched_skills"]
+    assert "React" in match_res.data["missing_skills"]
+
+    # 3. PrimeCV
+    cv_res = api_client.post(
+        "/api/v1/ai/primecv/",
+        {
+            "raw_text": "J'ai fait une API en Python et Django.",
+            "opportunity_slug": demo_actors["job"].slug,
+        },
+        format="json",
+    )
+    assert cv_res.status_code == status.HTTP_200_OK
+    assert cv_res.data["completeness_score"] >= 30
+
+    # 4. PrimeCareer
+    career_res = api_client.post(
+        "/api/v1/ai/primecareer/", {"goal": "Full-Stack"}, format="json"
+    )
+    assert career_res.status_code == status.HTTP_200_OK
+    assert len(career_res.data["recommended_tracks"]) >= 1
+
+    # 5. PrimeInterview
+    q_res = api_client.post(
+        "/api/v1/ai/primeinterview/questions/",
+        {"opportunity_slug": demo_actors["job"].slug},
+        format="json",
+    )
+    assert q_res.status_code == status.HTTP_200_OK
+    assert len(q_res.data["questions"]) >= 3
+
+    eval_res = api_client.post(
+        "/api/v1/ai/primeinterview/evaluate/",
+        {
+            "question": q_res.data["questions"][0]["question"],
+            "answer": "Dans mon contexte précédent, l'objectif était de livrer une API pour 5000 utilisateurs. D'abord j'ai modélisé PostgreSQL, ensuite développé avec Django, avec un résultat mesuré de 40% de gain de temps.",
+        },
+        format="json",
+    )
+    assert eval_res.status_code == status.HTTP_200_OK
+    assert eval_res.data["overall_score"] >= 60
+
+
+@pytest.mark.django_db
+def test_admin_stats_rbac(api_client, demo_actors):
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    forbidden = api_client.get("/api/v1/moderation/stats/")
+    assert forbidden.status_code == status.HTTP_403_FORBIDDEN
+
+    api_client.force_authenticate(user=demo_actors["admin"])
+    ok = api_client.get("/api/v1/moderation/stats/")
+    assert ok.status_code == status.HTTP_200_OK
+    assert ok.data["opportunities_published"] == 2
+
+
+@pytest.mark.django_db
+def test_primeassistant_role_advice_and_geolocation(api_client, demo_actors):
+    # Visiteur
+    vis = api_client.post("/api/v1/ai/assistant/", {"question": "Par où commencer ?"}, format="json")
+    assert vis.status_code == status.HTTP_200_OK
+    assert vis.data["role"] == "VISITEUR"
+    assert len(vis.data["tips"]) >= 1
+
+    # Candidat
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    cand = api_client.post("/api/v1/ai/assistant/", {"question": "Quel métier ?"}, format="json")
+    assert cand.status_code == status.HTTP_200_OK
+    assert cand.data["role"] == "CANDIDAT"
+    assert "orientation" in cand.data
+
+    # Recruteur
+    api_client.force_authenticate(user=demo_actors["recruiter"])
+    rec = api_client.post("/api/v1/ai/assistant/", {}, format="json")
+    assert rec.status_code == status.HTTP_200_OK
+    assert rec.data["role"] == "RECRUTEUR"
+
+    # Géolocalisation (ville connue)
+    geo = api_client.get("/api/v1/ai/geocode/?q=Yaound%C3%A9")
+    assert geo.status_code == status.HTTP_200_OK
+    assert geo.data["city"] == "Yaoundé"
+
+    rev = api_client.get("/api/v1/ai/reverse-geocode/?lat=3.8480&lon=11.5021")
+    assert rev.status_code == status.HTTP_200_OK
+    assert "city" in rev.data
+    assert len(rev.data["nearest_hubs"]) >= 1
+
+
+@pytest.mark.django_db
+def test_candidate_can_toggle_saved_opportunity(api_client, demo_actors):
+    """Régression : un candidat doit pouvoir sauvegarder une offre publiée qu'il n'a pas créée."""
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    job = demo_actors["job"]
+
+    save_res = api_client.post(f"/api/v1/opportunities/{job.slug}/toggle_save/")
+    assert save_res.status_code == status.HTTP_201_CREATED
+    assert save_res.data["saved"] is True
+
+    list_res = api_client.get("/api/v1/opportunities/")
+    saved_items = [o for o in list_res.data["results"] if o["slug"] == job.slug]
+    assert saved_items and saved_items[0]["is_saved"] is True
+
+    unsave_res = api_client.post(f"/api/v1/opportunities/{job.slug}/toggle_save/")
+    assert unsave_res.status_code == status.HTTP_200_OK
+    assert unsave_res.data["saved"] is False
+
+
+@pytest.mark.django_db
+def test_admin_can_update_application_status(api_client, demo_actors):
+    """Régression : un administrateur doit pouvoir modérer le statut d'une candidature."""
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    apply_res = api_client.post(
+        "/api/v1/applications/",
+        {"opportunity_id": demo_actors["job"].id, "cover_letter": "Candidature à modérer."},
+        format="json",
+    )
+    assert apply_res.status_code == status.HTTP_201_CREATED
+    app_id = apply_res.data["id"]
+
+    api_client.force_authenticate(user=demo_actors["admin"])
+    update_res = api_client.patch(
+        f"/api/v1/applications/{app_id}/update_status/",
+        {"status": "preselectionnee", "comment": "Vérifié par l'administration."},
+        format="json",
+    )
+    assert update_res.status_code == status.HTTP_200_OK
+    assert update_res.data["status"] == "preselectionnee"
+
+    api_client.force_authenticate(user=demo_actors["provider"])
+    forbidden = api_client.patch(
+        f"/api/v1/applications/{app_id}/update_status/",
+        {"status": "retenue"},
+        format="json",
+    )
+    assert forbidden.status_code == status.HTTP_403_FORBIDDEN

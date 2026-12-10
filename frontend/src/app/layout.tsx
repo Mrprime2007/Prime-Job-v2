@@ -1,0 +1,48 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { AuthProvider } from "@/context/AuthContext";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { PrimeAssistantWidget } from "@/components/PrimeAssistantWidget";
+
+export const metadata: Metadata = {
+  title: "Prime Job V2 — Emploi, Stages & Services Professionnels",
+  description:
+    "Plateforme web intelligente dédiée à l'emploi, aux stages et aux services professionnels au Cameroun et en Afrique.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Prime Job V2",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#4f46e5" },
+    { media: "(prefers-color-scheme: dark)", color: "#070b14" },
+  ],
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="fr" suppressHydrationWarning>
+      <body>
+        <AuthProvider>
+          <Navbar />
+          <main style={{ minHeight: "calc(100vh - 210px)" }}>{children}</main>
+          <Footer />
+          <PrimeAssistantWidget />
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}
