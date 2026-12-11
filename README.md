@@ -1,4 +1,4 @@
-# Prime Job V2
+# Prime Job
 
 Plateforme web intelligente dédiée à l'**emploi**, aux **stages** et aux **services professionnels**, adaptée au marché camerounais et africain.
 
@@ -58,3 +58,8 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Feuille de route
+
+Voir [ROADMAP.md](ROADMAP.md) pour les prochaines étapes : emails réels, déploiement, conformité, paiement Mobile Money, temps réel et croissance.
+
