@@ -33,6 +33,7 @@ urlpatterns = [
     path("api/v1/applications/", include("applications.urls")),
     path("api/v1/services/", include("services.urls")),
     path("api/v1/notifications/", include("notifications.urls")),
+    path("api/v1/messaging/", include("messaging.urls")),
     path("api/v1/moderation/", include("moderation.urls")),
     path("api/v1/ai/", include("ai_engine.urls")),
 ]

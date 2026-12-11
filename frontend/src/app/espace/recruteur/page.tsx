@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { MessageSquare } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
+import { MessagingWorkspace } from "@/components/messaging/MessagingWorkspace";
 import { ApplicationItem, CompanyProfile, Opportunity, PaginatedResponse } from "@/types";
 
 export default function RecruiterWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"apps" | "offers" | "publish" | "company">("apps");
+  const [tab, setTab] = useState<"apps" | "offers" | "publish" | "company" | "messages">("apps");
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [offers, setOffers] = useState<Opportunity[]>([]);
   const [company, setCompany] = useState<CompanyProfile | null>(null);
@@ -142,6 +144,9 @@ export default function RecruiterWorkspacePage() {
         <button className={`tab-btn ${tab === "company" ? "active" : ""}`} onClick={() => setTab("company")}>
           Page Entreprise
         </button>
+        <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
+          <MessageSquare size={14} /> Messagerie
+        </button>
       </div>
 
       {message && (
@@ -175,6 +180,14 @@ export default function RecruiterWorkspacePage() {
                     <option value="retenue">Retenue</option>
                     <option value="rejetee">Rejetée</option>
                   </select>
+                  <Link
+                    href={`/messages?participant=${
+                      app.candidate_detail.id
+                    }&name=${encodeURIComponent(app.candidate_detail.full_name)}`}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <MessageSquare size={14} /> Contacter
+                  </Link>
                 </div>
               </div>
               {app.cover_letter && (
@@ -347,6 +360,8 @@ export default function RecruiterWorkspacePage() {
           </button>
         </form>
       )}
+
+      {tab === "messages" && <MessagingWorkspace />}
     </div>
   );
 }

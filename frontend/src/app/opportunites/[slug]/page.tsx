@@ -1,8 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { Building2, CheckCircle2, Flag, MapPin, Send, Sparkles } from "lucide-react";
+import { Building2, CheckCircle2, Flag, MapPin, MessageSquare, Send, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, formatXAF } from "@/lib/api";
 import { Opportunity, PrimeMatchBreakdown } from "@/types";
@@ -234,6 +235,30 @@ export default function OpportunityDetailPage() {
               )}
               <div><strong>Date limite :</strong> {opportunity.deadline || "Ouverte"}</div>
             </div>
+          </div>
+
+          <div className="card">
+            <h3 style={{ fontSize: "1.05rem", fontWeight: 700, marginBottom: "0.6rem" }}>
+              Une question sur l&apos;offre ?
+            </h3>
+            <p style={{ fontSize: "0.88rem", color: "var(--text-muted)", marginBottom: "0.75rem" }}>
+              Échangez directement et en privé avec l&apos;entreprise. Vous pourrez partager votre
+              numéro WhatsApp en un clic.
+            </p>
+            {user?.role === "CANDIDAT" && opportunity.company?.owner?.id ? (
+              <Link
+                href={`/messages?participant=${opportunity.company.owner.id}&opportunity=${
+                  opportunity.id
+                }&name=${encodeURIComponent(opportunity.company.name || "Entreprise")}`}
+                className="btn btn-primary btn-sm"
+              >
+                <MessageSquare size={14} /> Contacter l&apos;entreprise
+              </Link>
+            ) : (
+              <Link href="/connexion" className="btn btn-secondary btn-sm">
+                Se connecter pour discuter
+              </Link>
+            )}
           </div>
 
           {opportunity.latitude && opportunity.longitude && (

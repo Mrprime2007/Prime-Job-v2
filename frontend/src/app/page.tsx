@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Briefcase, Cpu, GraduationCap, Wrench } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { Opportunity, PaginatedResponse, ServiceOffering } from "@/types";
+import { Opportunity, PaginatedResponse, PrimeSearchResponse, ServiceOffering } from "@/types";
 import { PrimeSearchBar } from "@/components/PrimeSearchBar";
+import { PrimeSearchSummary } from "@/components/PrimeSearchSummary";
 import { OpportunityCard } from "@/components/OpportunityCard";
 import { ServiceCard } from "@/components/ServiceCard";
 import { InstallAppButton } from "@/components/InstallAppButton";
@@ -13,13 +14,19 @@ import { InstallAppButton } from "@/components/InstallAppButton";
 export default function HomePage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [services, setServices] = useState<ServiceOffering[]>([]);
-  const [searchCriteria, setSearchCriteria] = useState<Record<string, unknown> | null>(null);
+  const [searchResult, setSearchResult] = useState<PrimeSearchResponse | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
 
-  useEffect(() => {
+  const loadRecentOpportunities = () => {
     apiFetch<PaginatedResponse<Opportunity>>("/opportunities/")
       .then((res) => setOpportunities(res.results.slice(0, 6)))
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadRecentOpportunities();
     apiFetch<PaginatedResponse<ServiceOffering>>("/services/")
       .then((res) => setServices(res.results.slice(0, 3)))
       .catch(() => {});
@@ -27,21 +34,28 @@ export default function HomePage() {
 
   const handlePrimeSearch = async (query: string) => {
     setSearchLoading(true);
+    setSearchError(null);
     try {
-      const res = await apiFetch<{
-        extracted_criteria: Record<string, unknown>;
-        results: Opportunity[];
-      }>("/ai/primesearch/", {
+      const res = await apiFetch<PrimeSearchResponse>("/ai/primesearch/", {
         method: "POST",
         body: JSON.stringify({ query }),
       });
-      setSearchCriteria(res.extracted_criteria);
+      setSearchResult(res);
       setOpportunities(res.results);
-    } catch {
-      // ignore if backend not reachable yet
+    } catch (err) {
+      setSearchError(
+        err instanceof Error ? err.message : "PrimeSearch est momentanément indisponible."
+      );
     } finally {
       setSearchLoading(false);
     }
+  };
+
+  const resetSearch = () => {
+    setSearchResult(null);
+    setSearchError(null);
+    setSearchResetKey((key) => key + 1);
+    loadRecentOpportunities();
   };
 
   return (
@@ -62,8 +76,19 @@ export default function HomePage() {
           </p>
 
           <div style={{ marginTop: "1.8rem", maxWidth: "880px" }}>
-            <PrimeSearchBar loading={searchLoading} onSearch={handlePrimeSearch} />
+            <PrimeSearchBar
+              key={searchResetKey}
+              loading={searchLoading}
+              onSearch={handlePrimeSearch}
+              onReset={resetSearch}
+            />
           </div>
+
+          {searchError && (
+            <div className="primesearch-error" role="alert">
+              {searchError}
+            </div>
+          )}
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginTop: "1.35rem" }}>
             <Link href="/opportunites" className="btn btn-primary">
@@ -75,28 +100,9 @@ export default function HomePage() {
             <InstallAppButton />
           </div>
 
-          {searchCriteria && (
-            <div
-              className="card"
-              style={{
-                marginTop: "1rem",
-                maxWidth: "880px",
-                padding: "0.9rem 1.1rem",
-                background: "rgba(255,255,255,0.92)",
-              }}
-            >
-              <div style={{ fontSize: "0.85rem", fontWeight: 700, marginBottom: "0.45rem" }}>
-                Critères détectés par PrimeSearch :
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
-                {Object.entries(searchCriteria)
-                  .filter(([, val]) => val !== null && (!Array.isArray(val) || val.length > 0))
-                  .map(([key, val]) => (
-                    <span key={key} className="badge badge-green">
-                      {key} : {Array.isArray(val) ? val.join(", ") : String(val)}
-                    </span>
-                  ))}
-              </div>
+          {searchResult && (
+            <div style={{ marginTop: "1rem", maxWidth: "880px" }}>
+              <PrimeSearchSummary result={searchResult} onReset={resetSearch} />
             </div>
           )}
         </div>
@@ -141,10 +147,12 @@ export default function HomePage() {
         >
           <div>
             <h2 style={{ fontSize: "1.45rem", fontWeight: 800 }}>
-              {searchCriteria ? "Résultats PrimeSearch" : "Opportunités récentes"}
+              {searchResult ? "Résultats PrimeSearch" : "Opportunités récentes"}
             </h2>
             <p style={{ color: "var(--text-muted)", fontSize: "0.92rem" }}>
-              {opportunities.length} opportunité(s) affichée(s)
+              {searchResult
+                ? `${opportunities.length} opportunité(s) affichée(s) sur ${searchResult.total_found} trouvée(s)`
+                : `${opportunities.length} opportunité(s) affichée(s)`}
             </p>
           </div>
           <Link href="/opportunites" className="btn btn-secondary btn-sm">
@@ -154,8 +162,9 @@ export default function HomePage() {
 
         {opportunities.length === 0 ? (
           <div className="card" style={{ textAlign: "center", color: "var(--text-muted)" }}>
-            Aucune opportunité publiée pour le moment. Les entreprises peuvent créer un compte
-            recruteur et publier des offres dès maintenant.
+            {searchResult
+              ? "Aucune opportunité publiée ne correspond à cette recherche pour le moment. Essayez de retirer un critère ou explorez toutes les offres."
+              : "Aucune opportunité publiée pour le moment. Les entreprises peuvent créer un compte recruteur et publier des offres dès maintenant."}
           </div>
         ) : (
           <div className="grid grid-3">

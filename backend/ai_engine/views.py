@@ -16,7 +16,7 @@ from .primecoverletter import generate_cover_letter
 from .primecv import analyze_and_enhance_cv
 from .primeinterview import evaluate_interview_answer, generate_interview_questions
 from .primematch import compute_match_score
-from .primesearch import execute_prime_search
+from .primesearch import describe_criteria, execute_prime_search, rank_results, relax_prime_search
 
 
 def _as_list(value):
@@ -270,14 +270,46 @@ class PrimeSearchView(APIView):
                 {"detail": "Veuillez saisir une requête en langage naturel."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        try:
+            limit = int(request.data.get("limit", 25))
+        except (TypeError, ValueError):
+            limit = 25
+        limit = max(1, min(limit, 50))
+
         criteria, qs = execute_prime_search(query)
-        results = OpportunitySerializer(qs[:25], many=True, context={"request": request}).data
+        total = qs.count()
+        relaxed = False
+        removed: list = []
+        notice = None
+
+        results_qs = qs
+        if total == 0:
+            results_qs, removed = relax_prime_search(criteria)
+            relaxed = results_qs.exists()
+            if relaxed:
+                notice = (
+                    "Aucun résultat exact : la recherche a été élargie"
+                    + (f" en retirant {', '.join(removed).lower()}." if removed else ".")
+                )
+            else:
+                notice = "Aucune opportunité publiée ne correspond pour le moment."
+
+        candidates = list(results_qs[:120])
+        ranked = rank_results(candidates, criteria)[:limit]
+        results = OpportunitySerializer(ranked, many=True, context={"request": request}).data
+
         return Response(
             {
                 "query": query,
                 "extracted_criteria": criteria,
+                "criteria_display": describe_criteria(criteria),
                 "count": len(results),
+                "total_found": total,
                 "results": results,
+                "relaxed": relaxed,
+                "removed_criteria": removed if relaxed else [],
+                "notice": notice,
             }
         )
 

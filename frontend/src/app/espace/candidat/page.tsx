@@ -8,6 +8,7 @@ import {
   Cpu,
   FileText,
   Mail,
+  MessageSquare,
   Paperclip,
   Sparkles,
   Upload,
@@ -17,6 +18,7 @@ import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
 import { PrimeCVWorkspace } from "@/components/ai/PrimeCVWorkspace";
 import { PrimeCoverLetterWorkspace } from "@/components/ai/PrimeCoverLetterWorkspace";
+import { MessagingWorkspace } from "@/components/messaging/MessagingWorkspace";
 import {
   ApplicationItem,
   CandidateProfile,
@@ -32,7 +34,7 @@ type AiTab = "cv" | "letter" | "career" | "interview";
 
 export default function CandidateWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"match" | "apps" | "profile" | "ai" | "notifs">("match");
+  const [tab, setTab] = useState<"match" | "apps" | "profile" | "ai" | "notifs" | "messages">("match");
   const [aiTab, setAiTab] = useState<AiTab>("cv");
 
   const [recommendations, setRecommendations] = useState<
@@ -209,6 +211,9 @@ export default function CandidateWorkspacePage() {
         <button className={`tab-btn ${tab === "notifs" ? "active" : ""}`} onClick={() => setTab("notifs")}>
           <Bell size={14} /> Notifications ({notifications.filter((n) => !n.is_read).length})
         </button>
+        <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
+          <MessageSquare size={14} /> Messagerie
+        </button>
       </div>
 
       {statusMsg && (
@@ -264,7 +269,21 @@ export default function CandidateWorkspacePage() {
                       {app.opportunity_detail.company.name} • PrimeMatch {app.match_score}%
                     </div>
                   </div>
-                  <span className="badge badge-blue">{app.status}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <span className="badge badge-blue">{app.status}</span>
+                    {app.opportunity_detail.company?.owner?.id && (
+                      <Link
+                        href={`/messages?participant=${
+                          app.opportunity_detail.company.owner.id
+                        }&opportunity=${app.opportunity_detail.id}&name=${encodeURIComponent(
+                          app.opportunity_detail.company.name
+                        )}`}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <MessageSquare size={14} /> Contacter
+                      </Link>
+                    )}
+                  </div>
                 </div>
                 {(app.cv_file || app.extra_document) && (
                   <div style={{ marginTop: "0.6rem", display: "flex", flexWrap: "wrap", gap: "0.75rem", fontSize: "0.84rem" }}>
@@ -519,6 +538,8 @@ export default function CandidateWorkspacePage() {
           ))}
         </div>
       )}
+
+      {tab === "messages" && <MessagingWorkspace />}
     </div>
   );
 }

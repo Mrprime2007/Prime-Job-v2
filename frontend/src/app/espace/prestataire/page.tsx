@@ -2,13 +2,17 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { MessageSquare } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, formatXAF } from "@/lib/api";
+import { MessagingWorkspace } from "@/components/messaging/MessagingWorkspace";
 import { PaginatedResponse, ProviderProfile, ServiceOffering, ServiceRequestItem } from "@/types";
 
 export default function ProviderWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"requests" | "services" | "publish" | "profile">("requests");
+  const [tab, setTab] = useState<"requests" | "services" | "publish" | "profile" | "messages">(
+    "requests"
+  );
   const [requests, setRequests] = useState<ServiceRequestItem[]>([]);
   const [services, setServices] = useState<ServiceOffering[]>([]);
   const [profile, setProfile] = useState<ProviderProfile | null>(null);
@@ -106,6 +110,9 @@ export default function ProviderWorkspacePage() {
         <button className={`tab-btn ${tab === "profile" ? "active" : ""}`} onClick={() => setTab("profile")}>
           Mon Profil Pro
         </button>
+        <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
+          <MessageSquare size={14} /> Messagerie
+        </button>
       </div>
 
       {message && (
@@ -137,6 +144,16 @@ export default function ProviderWorkspacePage() {
                   <option value="terminee">Terminée</option>
                   <option value="annulee">Annulée</option>
                 </select>
+                {r.requester && (
+                  <Link
+                    href={`/messages?participant=${r.requester}&name=${encodeURIComponent(
+                      r.requester_name
+                    )}`}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    <MessageSquare size={14} /> Discuter
+                  </Link>
+                )}
               </div>
               <p style={{ marginTop: "0.65rem", fontSize: "0.9rem" }}>{r.message}</p>
             </div>
@@ -194,8 +211,21 @@ export default function ProviderWorkspacePage() {
           <p style={{ marginTop: "0.6rem", fontSize: "0.9rem" }}>
             Ville : {profile.city} • WhatsApp : {profile.whatsapp_number || "Non renseigné"}
           </p>
+          {profile.whatsapp_number && (
+            <a
+              href={`https://wa.me/${profile.whatsapp_number.replace(/[^\d]/g, "")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-secondary btn-sm"
+              style={{ marginTop: "0.75rem" }}
+            >
+              <MessageSquare size={14} /> Tester mon lien WhatsApp
+            </a>
+          )}
         </div>
       )}
+
+      {tab === "messages" && <MessagingWorkspace />}
     </div>
   );
 }

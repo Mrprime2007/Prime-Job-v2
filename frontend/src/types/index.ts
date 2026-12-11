@@ -25,6 +25,7 @@ export interface User {
 
 export interface CompanyProfile {
   id: number;
+  owner?: User;
   name: string;
   slug: string;
   sector: string;
@@ -158,6 +159,7 @@ export interface ServiceRequestItem {
   service: number;
   service_title: string;
   service_slug: string;
+  requester?: number | null;
   requester_name: string;
   requester_email: string;
   requester_phone: string;
@@ -318,4 +320,47 @@ export interface PaginatedResponse<T> {
   next: string | null;
   previous: string | null;
   results: T[];
+}
+
+export interface PrimeSearchChip {
+  key: string;
+  label: string;
+  value?: string;
+  values?: string[];
+}
+
+export interface PrimeSearchResponse {
+  query: string;
+  extracted_criteria: Record<string, unknown>;
+  criteria_display: PrimeSearchChip[];
+  count: number;
+  total_found: number;
+  results: Opportunity[];
+  relaxed: boolean;
+  removed_criteria: string[];
+  notice: string | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  conversation: number;
+  sender: number;
+  sender_detail: User;
+  body: string;
+  attachment: string | null;
+  read_at: string | null;
+  is_mine: boolean;
+  created_at: string;
+}
+
+export interface ConversationItem {
+  id: number;
+  participants: User[];
+  other_participant: User | null;
+  opportunity: number | null;
+  opportunity_title: string;
+  last_message: ChatMessage | null;
+  unread_count: number;
+  last_message_at: string;
+  created_at: string;
 }

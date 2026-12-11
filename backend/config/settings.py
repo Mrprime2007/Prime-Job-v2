@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "applications",
     "services",
     "notifications",
+    "messaging",
     "moderation",
     "ai_engine",
 ]

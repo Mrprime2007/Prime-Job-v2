@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { Navigation } from "lucide-react";
+import Link from "next/link";
+import { MessageSquare, Navigation } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { detectUserLocation } from "@/lib/geo";
 import { PaginatedResponse, ServiceOffering } from "@/types";
@@ -172,6 +173,20 @@ export default function ServicesPage() {
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
               />
+              {user?.role === "CANDIDAT" && (
+                <Link
+                  href={`/messages?participant=${
+                    selectedService.provider.user.id
+                  }&name=${encodeURIComponent(
+                    selectedService.provider.business_name ||
+                      selectedService.provider.user.full_name
+                  )}`}
+                  className="btn btn-secondary btn-sm"
+                  style={{ alignSelf: "flex-start" }}
+                >
+                  <MessageSquare size={14} /> Discuter en direct
+                </Link>
+              )}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setSelectedService(null)}>
                   Annuler

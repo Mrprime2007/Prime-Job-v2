@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -480,3 +481,209 @@ def test_primecv_accepts_empty_payload(api_client, demo_actors):
     letter = api_client.post("/api/v1/ai/primecoverletter/", {}, format="json")
     assert letter.status_code == status.HTTP_200_OK
     assert letter.data["warnings"]
+
+
+@pytest.mark.django_db
+def test_candidate_and_recruiter_can_chat(api_client, demo_actors):
+    candidate = demo_actors["candidate"]
+    recruiter = demo_actors["recruiter"]
+
+    # Le candidat ouvre la conversation depuis une offre.
+    api_client.force_authenticate(user=candidate)
+    start = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {
+            "participant_id": recruiter.id,
+            "opportunity_id": demo_actors["job"].id,
+            "message": "Bonjour, je souhaite échanger au sujet du poste.",
+        },
+        format="json",
+    )
+    assert start.status_code == status.HTTP_201_CREATED
+    conversation_id = start.data["id"]
+    assert start.data["other_participant"]["id"] == recruiter.id
+    assert start.data["last_message"]["body"].startswith("Bonjour")
+
+    # Deuxième ouverture : même fil, pas de doublon.
+    again = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {"participant_id": recruiter.id},
+        format="json",
+    )
+    assert again.status_code == status.HTTP_200_OK
+    assert again.data["id"] == conversation_id
+
+    # Le recruteur voit la conversation et le message non lu.
+    api_client.force_authenticate(user=recruiter)
+    inbox = api_client.get("/api/v1/messaging/conversations/")
+    assert inbox.status_code == status.HTTP_200_OK
+    thread = next(item for item in inbox.data["results"] if item["id"] == conversation_id)
+    assert thread["unread_count"] == 1
+    assert thread["other_participant"]["id"] == candidate.id
+
+    unread = api_client.get("/api/v1/messaging/conversations/unread_count/")
+    assert unread.data["unread_count"] == 1
+
+    reply = api_client.post(
+        f"/api/v1/messaging/conversations/{conversation_id}/messages/",
+        {"body": "Bonjour Amina, avec plaisir. Mon WhatsApp est le +237 699 00 11 22."},
+        format="json",
+    )
+    assert reply.status_code == status.HTTP_201_CREATED
+    assert reply.data["is_mine"] is True
+
+    # Le candidat lit le fil et marque les messages comme lus.
+    api_client.force_authenticate(user=candidate)
+    messages = api_client.get(f"/api/v1/messaging/conversations/{conversation_id}/messages/")
+    assert messages.status_code == status.HTTP_200_OK
+    assert len(messages.data) == 2
+    assert messages.data[0]["is_mine"] is True
+
+    read = api_client.post(f"/api/v1/messaging/conversations/{conversation_id}/read/")
+    assert read.status_code == status.HTTP_200_OK
+    assert read.data["marked_read"] == 1
+
+    # Une notification a été créée pour chaque destinataire.
+    api_client.force_authenticate(user=recruiter)
+    notifs = api_client.get("/api/v1/notifications/?unread=true")
+    assert any(n["notification_type"] == "MESSAGE" for n in notifs.data["results"])
+
+
+@pytest.mark.django_db
+def test_chat_supports_attachment(api_client, demo_actors, settings, tmp_path):
+    settings.MEDIA_ROOT = str(tmp_path)
+    candidate = demo_actors["candidate"]
+    recruiter = demo_actors["recruiter"]
+
+    api_client.force_authenticate(user=candidate)
+    start = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {"participant_id": recruiter.id, "message": "Voici mon dossier."},
+        format="json",
+    )
+    conversation_id = start.data["id"]
+
+    attachment = SimpleUploadedFile("dossier.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+    sent = api_client.post(
+        f"/api/v1/messaging/conversations/{conversation_id}/messages/",
+        {"body": "Pièce jointe : mon dossier.", "attachment": attachment},
+        format="multipart",
+    )
+    assert sent.status_code == status.HTTP_201_CREATED
+    assert sent.data["attachment"]
+    assert sent.data["attachment"].endswith(".pdf")
+
+
+@pytest.mark.django_db
+def test_messaging_isolated_to_participants(api_client, demo_actors):
+    candidate = demo_actors["candidate"]
+    recruiter = demo_actors["recruiter"]
+    provider = demo_actors["provider"]
+
+    api_client.force_authenticate(user=candidate)
+    start = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {"participant_id": recruiter.id, "message": "Bonjour"},
+        format="json",
+    )
+    conversation_id = start.data["id"]
+
+    # Un tiers ne peut ni lire le fil ni écrire dedans.
+    api_client.force_authenticate(user=provider)
+    forbidden_read = api_client.get(
+        f"/api/v1/messaging/conversations/{conversation_id}/messages/"
+    )
+    assert forbidden_read.status_code == status.HTTP_404_NOT_FOUND
+    forbidden_write = api_client.post(
+        f"/api/v1/messaging/conversations/{conversation_id}/messages/",
+        {"body": "Intrusion"},
+        format="json",
+    )
+    assert forbidden_write.status_code == status.HTTP_404_NOT_FOUND
+
+    # Un prestataire peut échanger avec un recruteur (demande de service).
+    service_chat = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {"participant_id": recruiter.id, "message": "Bonjour, à propos de la prestation."},
+        format="json",
+    )
+    assert service_chat.status_code == status.HTTP_201_CREATED
+    assert service_chat.data["other_participant"]["id"] == recruiter.id
+
+    # Un administrateur ne participe pas aux conversations privées.
+    api_client.force_authenticate(user=demo_actors["admin"])
+    admin_chat = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {"participant_id": candidate.id},
+        format="json",
+    )
+    assert admin_chat.status_code == status.HTTP_400_BAD_REQUEST
+
+    # On ne peut pas s'écrire à soi-même.
+    api_client.force_authenticate(user=candidate)
+    self_start = api_client.post(
+        "/api/v1/messaging/conversations/",
+        {"participant_id": candidate.id},
+        format="json",
+    )
+    assert self_start.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_primesearch_display_labels_and_ranking(api_client, demo_actors):
+    res = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {"query": "Je cherche un stage en informatique à Yaoundé sans expérience."},
+        format="json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+
+    chips = res.data["criteria_display"]
+    labels = {chip["key"]: chip for chip in chips}
+    assert labels["opportunity_type"]["value"] == "Stage"
+    assert labels["location"]["value"] == "Yaoundé"
+    assert labels["experience_level"]["value"].startswith("Sans expérience")
+    assert labels["domain"]["value"] == "Informatique & Numérique"
+    # Aucun nom technique brut ne doit fuiter dans l'interface.
+    assert all("_" not in chip["label"] for chip in chips)
+    assert all("_" not in str(chip.get("value", "")) for chip in chips)
+
+    assert res.data["count"] >= 1
+    assert res.data["total_found"] >= 1
+    assert res.data["relaxed"] is False
+    assert res.data["notice"] is None
+    # Les résultats sont typés et datés de façon exploitable.
+    first = res.data["results"][0]
+    assert first["opportunity_type"] == "STAGE"
+    assert "company" in first
+
+
+@pytest.mark.django_db
+def test_primesearch_relaxes_when_no_exact_match(api_client, demo_actors):
+    res = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {"query": "Stage marketing à Kribi"},
+        format="json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+    assert res.data["relaxed"] is True
+    assert res.data["total_found"] == 0
+    assert res.data["count"] >= 1
+    assert res.data["removed_criteria"]
+    assert res.data["notice"] and "élargie" in res.data["notice"]
+    # La recherche élargie reste cohérente avec le type demandé.
+    assert all(item["opportunity_type"] == "STAGE" for item in res.data["results"])
+
+
+@pytest.mark.django_db
+def test_primesearch_validates_query_and_limit(api_client, demo_actors):
+    empty = api_client.post("/api/v1/ai/primesearch/", {"query": "  "}, format="json")
+    assert empty.status_code == status.HTTP_400_BAD_REQUEST
+
+    limited = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {"query": "stage informatique", "limit": 1},
+        format="json",
+    )
+    assert limited.status_code == status.HTTP_200_OK
+    assert limited.data["count"] <= 1

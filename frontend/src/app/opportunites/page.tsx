@@ -4,14 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Filter, Navigation } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { detectUserLocation } from "@/lib/geo";
-import { Opportunity, PaginatedResponse } from "@/types";
+import { Opportunity, PaginatedResponse, PrimeSearchResponse } from "@/types";
 import { OpportunityCard } from "@/components/OpportunityCard";
 import { PrimeSearchBar } from "@/components/PrimeSearchBar";
+import { PrimeSearchSummary } from "@/components/PrimeSearchSummary";
 
 export default function OpportunitiesPage() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
-  const [aiCriteria, setAiCriteria] = useState<Record<string, unknown> | null>(null);
+  const [searchResult, setSearchResult] = useState<PrimeSearchResponse | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
 
   const [filters, setFilters] = useState({
@@ -25,7 +29,7 @@ export default function OpportunitiesPage() {
 
   const loadOpportunities = useCallback(async () => {
     setLoading(true);
-    setAiCriteria(null);
+    setSearchResult(null);
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => {
       if (v) params.set(k, v);
@@ -47,22 +51,28 @@ export default function OpportunitiesPage() {
   }, [loadOpportunities]);
 
   const handlePrimeSearch = async (query: string) => {
-    setLoading(true);
+    setSearching(true);
+    setSearchError(null);
     try {
-      const res = await apiFetch<{
-        extracted_criteria: Record<string, unknown>;
-        results: Opportunity[];
-      }>("/ai/primesearch/", {
+      const res = await apiFetch<PrimeSearchResponse>("/ai/primesearch/", {
         method: "POST",
         body: JSON.stringify({ query }),
       });
-      setAiCriteria(res.extracted_criteria);
+      setSearchResult(res);
       setOpportunities(res.results);
-    } catch {
-      // ignore
+    } catch (err) {
+      setSearchError(
+        err instanceof Error ? err.message : "PrimeSearch est momentanément indisponible."
+      );
     } finally {
-      setLoading(false);
+      setSearching(false);
     }
+  };
+
+  const resetSearch = () => {
+    setSearchError(null);
+    setSearchResetKey((key) => key + 1);
+    loadOpportunities();
   };
 
   const handleToggleSave = async (slug: string) => {
@@ -86,15 +96,23 @@ export default function OpportunitiesPage() {
       </p>
 
       <div style={{ marginBottom: "1.5rem" }}>
-        <PrimeSearchBar loading={loading} onSearch={handlePrimeSearch} />
+        <PrimeSearchBar
+          key={searchResetKey}
+          loading={searching}
+          onSearch={handlePrimeSearch}
+          onReset={resetSearch}
+        />
       </div>
 
-      {aiCriteria && (
-        <div className="card" style={{ marginBottom: "1.25rem", background: "var(--primary-soft)" }}>
-          <strong style={{ fontSize: "0.88rem" }}>Analyse PrimeSearch appliquée : </strong>
-          <span style={{ fontSize: "0.86rem", color: "var(--text-muted)" }}>
-            {JSON.stringify(aiCriteria)}
-          </span>
+      {searchError && (
+        <div className="primesearch-error" role="alert">
+          {searchError}
+        </div>
+      )}
+
+      {searchResult && (
+        <div style={{ marginBottom: "1.25rem" }}>
+          <PrimeSearchSummary result={searchResult} onReset={resetSearch} />
         </div>
       )}
 
@@ -124,6 +142,11 @@ export default function OpportunitiesPage() {
           <div style={{ fontSize: "0.84rem", color: "var(--accent)", marginBottom: "0.75rem", fontWeight: 600 }}>
             {geoStatus}
           </div>
+        )}
+        {searchResult && (
+          <p className="primesearch-filter-hint">
+            Modifier un filtre quitte les résultats PrimeSearch et relance la recherche manuelle.
+          </p>
         )}
         <div className="grid grid-3">
           <input
@@ -186,7 +209,9 @@ export default function OpportunitiesPage() {
         <div className="card">Chargement des opportunités...</div>
       ) : opportunities.length === 0 ? (
         <div className="card" style={{ textAlign: "center", color: "var(--text-muted)" }}>
-          Aucune opportunité ne correspond à ces critères.
+          {searchResult
+            ? "Aucun résultat pour cette recherche. Reformulez votre besoin ou utilisez les filtres multicritères."
+            : "Aucune opportunité ne correspond à ces critères."}
         </div>
       ) : (
         <div className="grid grid-3">
@@ -194,6 +219,11 @@ export default function OpportunitiesPage() {
             <OpportunityCard key={opp.id} opportunity={opp} onToggleSave={handleToggleSave} />
           ))}
         </div>
+      )}
+      {searchResult && opportunities.length > 0 && (
+        <p className="primesearch-footer">
+          {searchResult.total_found} résultat(s) trouvé(s) — {opportunities.length} affiché(s).
+        </p>
       )}
     </div>
   );

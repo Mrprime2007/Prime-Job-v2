@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, LogOut, Menu, Sparkles, User as UserIcon, X } from "lucide-react";
+import { Bell, LogOut, Menu, MessageSquare, Sparkles, User as UserIcon, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
@@ -14,15 +14,20 @@ export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
     if (!user) {
       setUnreadCount(0);
+      setUnreadMessages(0);
       return;
     }
     apiFetch<{ unread_count: number }>("/notifications/unread_count/")
       .then((res) => setUnreadCount(res.unread_count))
+      .catch(() => {});
+    apiFetch<{ unread_count: number }>("/messaging/conversations/unread_count/")
+      .then((res) => setUnreadMessages(res.unread_count))
       .catch(() => {});
   }, [user, pathname]);
 
@@ -56,9 +61,14 @@ export function Navbar() {
             Services Pro
           </Link>
           {user && (
-            <Link href={workspaceHref} className={pathname.startsWith("/espace") ? "active" : ""}>
-              Mon Espace
-            </Link>
+            <>
+              <Link href={workspaceHref} className={pathname.startsWith("/espace") ? "active" : ""}>
+                Mon Espace
+              </Link>
+              <Link href="/messages" className={pathname.startsWith("/messages") ? "active" : ""}>
+                Messages
+              </Link>
+            </>
           )}
         </nav>
 
@@ -74,6 +84,14 @@ export function Navbar() {
                 {unreadCount > 0 && (
                   <span className="badge badge-blue" style={{ padding: "0.05rem 0.4rem" }}>
                     {unreadCount}
+                  </span>
+                )}
+              </Link>
+              <Link href="/messages" className="btn btn-secondary btn-sm" title="Messagerie">
+                <MessageSquare size={15} />
+                {unreadMessages > 0 && (
+                  <span className="badge badge-blue" style={{ padding: "0.05rem 0.4rem" }}>
+                    {unreadMessages}
                   </span>
                 )}
               </Link>
@@ -122,6 +140,11 @@ export function Navbar() {
           <Link href="/opportunites" onClick={() => setMobileOpen(false)}>Emplois & Stages</Link>
           <Link href="/services" onClick={() => setMobileOpen(false)}>Services Pro</Link>
           {user && <Link href={workspaceHref} onClick={() => setMobileOpen(false)}>Mon Espace</Link>}
+          {user && (
+            <Link href="/messages" onClick={() => setMobileOpen(false)}>
+              Messages{unreadMessages > 0 ? ` (${unreadMessages})` : ""}
+            </Link>
+          )}
           <InstallAppButton />
         </div>
       )}
