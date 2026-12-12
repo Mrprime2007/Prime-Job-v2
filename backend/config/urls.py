@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.db import connection
 from django.urls import include, path
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -15,8 +16,21 @@ from rest_framework.response import Response
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health_check(request):
-    """Point de contrôle santé de l'API."""
-    return Response({"status": "ok", "service": "prime-job-v2", "version": "2.0.0"})
+    """Point de contrôle santé de l'API (utilisé par l'hébergeur)."""
+    database_ok = True
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        database_ok = False
+
+    payload = {
+        "status": "ok" if database_ok else "degraded",
+        "service": "prime-job",
+        "version": "2.1.0",
+        "checks": {"database": database_ok},
+    }
+    return Response(payload, status=200 if database_ok else 503)
 
 
 urlpatterns = [
@@ -40,3 +54,5 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+else:
+    urlpatterns += [path("media/", include("file_storage.urls"))]

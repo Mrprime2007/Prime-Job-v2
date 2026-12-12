@@ -1,32 +1,60 @@
 services:
   - type: web
-    name: prime-job-v2-backend
+    name: prime-job-backend
     runtime: python
     rootDir: backend
+    plan: free
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    startCommand: bash start.sh
+    healthCheckPath: /api/v1/health/
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.6"
       - key: DJANGO_DEBUG
         value: "False"
-      - key: DJANGO_ALLOWED_HOSTS
-        value: ".onrender.com,localhost,127.0.0.1"
       - key: DJANGO_SECRET_KEY
         generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: ".onrender.com,localhost,127.0.0.1"
       - key: DATABASE_URL
         fromDatabase:
-          name: prime-job-v2-db
+          name: prime-job-db
           property: connectionString
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://prime-job-frontend.onrender.com
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://prime-job-frontend.onrender.com,https://prime-job-backend.onrender.com
+      - key: FRONTEND_URL
+        value: https://prime-job-frontend.onrender.com
+      - key: FILE_STORAGE_BACKEND
+        value: file_storage.models.DatabaseStorage
+      - key: SEED_DEMO
+        value: "True"
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "True"
+      - key: EMAIL_ASYNC
+        value: "False"
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.console.EmailBackend
+      - key: WEB_CONCURRENCY
+        value: "3"
 
   - type: web
-    name: prime-job-v2-frontend
+    name: prime-job-frontend
     runtime: node
     rootDir: frontend
-    buildCommand: npm install && npm run build
+    plan: free
+    buildCommand: npm ci && npm run build
     startCommand: npm start
+    healthCheckPath: /
     envVars:
+      - key: NODE_VERSION
+        value: "20"
       - key: NEXT_PUBLIC_API_URL
-        value: https://prime-job-v2-backend.onrender.com/api/v1
+        value: https://prime-job-backend.onrender.com/api/v1
 
 databases:
-  - name: prime-job-v2-db
+  - name: prime-job-db
     plan: free
+    databaseName: primejob
+    user: primejob

@@ -1,4 +1,4 @@
-"""Configuration Django principale de Prime Job V2."""
+"""Configuration Django principale de Prime Job."""
 
 import os
 import sys
@@ -18,7 +18,9 @@ SECRET_KEY = os.getenv(
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("true", "1", "yes")
 ALLOWED_HOSTS = [
     h.strip()
-    for h in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend").split(",")
+    for h in os.getenv(
+        "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend,.onrender.com"
+    ).split(",")
     if h.strip()
 ]
 
@@ -45,11 +47,13 @@ INSTALLED_APPS = [
     "messaging",
     "moderation",
     "ai_engine",
+    "file_storage",
 ]
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -63,7 +67,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -123,6 +127,7 @@ else:
                 "PORT": str(parsed.port or ""),
                 "OPTIONS": options,
                 "CONN_MAX_AGE": 600,
+                "CONN_HEALTH_CHECKS": True,
             }
 
 AUTH_USER_MODEL = "accounts.User"
@@ -145,6 +150,19 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# En production, les fichiers média sont stockés en base pour survivre aux
+# redéploiements des hébergeurs gratuits. En local, on garde le disque.
+FILE_STORAGE_BACKEND = os.getenv(
+    "FILE_STORAGE_BACKEND", "django.core.files.storage.FileSystemStorage"
+)
+
+STORAGES = {
+    "default": {"BACKEND": FILE_STORAGE_BACKEND},
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Limite d'upload sécurisée (5 Mo)
@@ -161,6 +179,46 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+# Autorise tous les domaines (utile pour les tunnels de préproduction).
+# À laisser False en production : renseigner CORS_ALLOWED_ORIGINS à la place.
+CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "False").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CSRF_TRUSTED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if origin.strip()
+]
+
+# Derrière le proxy HTTPS de l'hébergeur (Render, Railway...)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+
+SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "False" if DEBUG else "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "False" if DEBUG else "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", "False" if DEBUG else "True").lower() in (
+    "true",
+    "1",
+    "yes",
+)
+SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0" if DEBUG else "31536000"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
 
 # Django REST Framework
 REST_FRAMEWORK = {
@@ -219,6 +277,19 @@ CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "False").lower(
 # Email
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@primejob.cm")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("true", "1", "yes")
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
+# En développement, l'email est envoyé en synchrone (backend console).
+# En production, passer EMAIL_ASYNC=True pour utiliser le worker Celery.
+EMAIL_ASYNC = os.getenv("EMAIL_ASYNC", "False").lower() in ("true", "1", "yes")
+
+# URL publique du frontend (liens et logo dans les emails)
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+EMAIL_LOGO_URL = os.getenv("EMAIL_LOGO_URL", f"{FRONTEND_URL}/logo.png")
 
 # Configuration IA hybride
 AI_PROVIDER = os.getenv("AI_PROVIDER", "local")  # local | openai | gemini

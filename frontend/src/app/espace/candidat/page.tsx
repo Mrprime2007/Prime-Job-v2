@@ -19,12 +19,12 @@ import { apiFetch } from "@/lib/api";
 import { PrimeCVWorkspace } from "@/components/ai/PrimeCVWorkspace";
 import { PrimeCoverLetterWorkspace } from "@/components/ai/PrimeCoverLetterWorkspace";
 import { MessagingWorkspace } from "@/components/messaging/MessagingWorkspace";
+import { NotificationList } from "@/components/notifications/NotificationList";
 import {
   ApplicationItem,
   CandidateProfile,
   JobFamilyListResponse,
   JobFamilyOption,
-  NotificationItem,
   Opportunity,
   PaginatedResponse,
   PrimeMatchBreakdown,
@@ -41,7 +41,7 @@ export default function CandidateWorkspacePage() {
     Array<{ opportunity: Opportunity; primematch: PrimeMatchBreakdown }>
   >([]);
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [skillsInput, setSkillsInput] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -74,8 +74,8 @@ export default function CandidateWorkspacePage() {
       .then((res) => setApplications(res.results))
       .catch(() => {});
 
-    apiFetch<PaginatedResponse<NotificationItem>>("/notifications/")
-      .then((res) => setNotifications(res.results))
+    apiFetch<{ unread_count: number }>("/notifications/unread_count/")
+      .then((res) => setUnreadNotifications(res.unread_count))
       .catch(() => {});
 
     apiFetch<CandidateProfile>("/auth/profile/candidate/")
@@ -172,11 +172,6 @@ export default function CandidateWorkspacePage() {
     setEvalResult(res);
   };
 
-  const markAllRead = async () => {
-    await apiFetch("/notifications/mark_all_read/", { method: "POST" });
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-  };
-
   if (authLoading) return <div className="container" style={{ paddingTop: "2rem" }}>Chargement...</div>;
   if (!user || user.role !== "CANDIDAT") {
     return (
@@ -209,7 +204,7 @@ export default function CandidateWorkspacePage() {
           <Cpu size={14} /> Outils IA (CV & Lettre)
         </button>
         <button className={`tab-btn ${tab === "notifs" ? "active" : ""}`} onClick={() => setTab("notifs")}>
-          <Bell size={14} /> Notifications ({notifications.filter((n) => !n.is_read).length})
+          <Bell size={14} /> Notifications ({unreadNotifications})
         </button>
         <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
           <MessageSquare size={14} /> Messagerie
@@ -520,23 +515,10 @@ export default function CandidateWorkspacePage() {
       )}
 
       {tab === "notifs" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button type="button" onClick={markAllRead} className="btn btn-secondary btn-sm">
-              Tout marquer comme lu
-            </button>
-          </div>
-          {notifications.map((n) => (
-            <div
-              key={n.id}
-              className="card"
-              style={{ borderLeft: n.is_read ? "1px solid var(--border)" : "4px solid var(--primary)" }}
-            >
-              <div style={{ fontWeight: 700 }}>{n.title}</div>
-              <p style={{ fontSize: "0.9rem", color: "var(--text-muted)" }}>{n.message}</p>
-            </div>
-          ))}
-        </div>
+        <NotificationList
+          onUnreadChange={setUnreadNotifications}
+          emptyLabel="Aucune notification : vos alertes de candidature et de messagerie apparaîtront ici."
+        />
       )}
 
       {tab === "messages" && <MessagingWorkspace />}

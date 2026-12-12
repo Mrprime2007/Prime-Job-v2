@@ -1287,3 +1287,108 @@ a {
   }
 }
 
+
+/* Notifications */
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.notification-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.notification-card {
+  display: block;
+  padding: 1rem 1.15rem;
+  border-left: 1px solid var(--border);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+a.notification-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover, 0 16px 32px -20px rgba(31, 35, 51, 0.35));
+  border-color: var(--primary);
+}
+
+.notification-card.is-unread {
+  border-left: 4px solid var(--primary);
+  background: linear-gradient(120deg, var(--primary-soft, rgba(79, 70, 229, 0.08)), transparent 55%);
+}
+
+.notification-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.notification-type {
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.notification-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft, rgba(5, 150, 105, 0.16));
+  flex-shrink: 0;
+}
+
+.notification-title {
+  font-weight: 700;
+  font-size: 0.98rem;
+}
+
+.notification-message {
+  margin: 0.3rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.notification-link {
+  display: inline-block;
+  margin-top: 0.55rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.notification-state {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem 1.15rem;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.notification-state p {
+  margin: 0;
+}
+
+.notification-error {
+  flex-direction: column;
+  align-items: flex-start;
+  border-left: 4px solid var(--danger, #dc2626);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.notification-card:hover {
+    transform: none;
+  }
+}

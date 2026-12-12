@@ -90,6 +90,7 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
             message=f"{req_obj.requester_name} vous a envoyé une demande pour « {req_obj.service.title} ».",
             link="/espace/prestataire",
             metadata={"service_request_id": req_obj.id},
+            send_email=True,
         )
 
     @action(detail=True, methods=["patch", "post"], permission_classes=[IsProvider])
@@ -116,5 +117,6 @@ class ServiceRequestViewSet(viewsets.ModelViewSet):
                 message=f"Votre demande est passée au statut « {service_request.get_status_display()} ».",
                 link="/services",
                 metadata={"service_request_id": service_request.id},
+                send_email=True,
             )
         return Response(ServiceRequestSerializer(service_request).data)

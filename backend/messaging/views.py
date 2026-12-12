@@ -5,7 +5,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from accounts.models import UserRole
-from notifications.models import Notification
+from notifications.utils import dispatch_notification
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer
 
@@ -36,13 +36,14 @@ class ConversationViewSet(viewsets.ModelViewSet):
 
     def _notify_recipient(self, conversation, recipient, message):
         preview = message.body.strip()[:140] or "Pièce jointe"
-        Notification.objects.create(
+        dispatch_notification(
             recipient=recipient,
             notification_type="MESSAGE",
             title=f"Nouveau message de {message.sender}",
             message=preview,
             link=f"/messages?participant={message.sender_id}",
             metadata={"conversation_id": conversation.pk},
+            send_email=True,
         )
 
     def _create_message(self, conversation, sender, body, attachment=None):

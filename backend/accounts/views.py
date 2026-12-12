@@ -1,6 +1,4 @@
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
-from django.conf import settings
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,6 +13,7 @@ from .models import (
     Skill,
     UserRole,
 )
+from notifications.emails import send_password_reset_email, send_welcome_email
 from .permissions import IsCandidate, IsProvider, IsRecruiter
 from .serializers import (
     CandidateProfileSerializer,
@@ -42,6 +41,34 @@ class RegisterView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+
+        highlights_by_role = {
+            UserRole.CANDIDAT: [
+                "Complétez votre profil et importez votre CV.",
+                "Recevez des recommandations PrimeMatch personnalisées.",
+                "Échangez directement avec les recruteurs via la messagerie.",
+            ],
+            UserRole.RECRUTEUR: [
+                "Créez la fiche de votre entreprise.",
+                "Publiez vos offres d'emploi et de stage.",
+                "Contactez les candidats et suivez leurs candidatures.",
+            ],
+            UserRole.PRESTATAIRE: [
+                "Présentez vos services professionnels.",
+                "Recevez des demandes qualifiées.",
+                "Discutez avec vos clients dans la messagerie.",
+            ],
+        }
+        send_welcome_email(
+            user.email,
+            full_name=user.get_full_name() or user.email,
+            role_label=user.get_role_display(),
+            highlights=highlights_by_role.get(
+                user.role,
+                ["Découvrez les opportunités et services disponibles sur Prime Job."],
+            ),
+        )
+
         refresh = RefreshToken.for_user(user)
         return Response(
             {
@@ -162,13 +189,7 @@ class PasswordResetRequestView(APIView):
         user = User.objects.filter(email__iexact=email).first()
         if user:
             reset_token = PasswordResetToken.create_for_user(user)
-            send_mail(
-                subject="Prime Job — Réinitialisation de mot de passe",
-                message=f"Votre code de réinitialisation : {reset_token.token}",
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[user.email],
-                fail_silently=True,
-            )
+            send_password_reset_email(user.email, reset_token.token)
         return Response(
             {"detail": "Si un compte existe avec cet email, un lien de réinitialisation a été envoyé."},
             status=status.HTTP_200_OK,

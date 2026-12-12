@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { Bell, MessageSquare } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch } from "@/lib/api";
 import { MessagingWorkspace } from "@/components/messaging/MessagingWorkspace";
+import { NotificationList } from "@/components/notifications/NotificationList";
 import { ApplicationItem, CompanyProfile, Opportunity, PaginatedResponse } from "@/types";
 
 export default function RecruiterWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"apps" | "offers" | "publish" | "company" | "messages">("apps");
+  const [tab, setTab] = useState<"apps" | "offers" | "publish" | "company" | "notifs" | "messages">("apps");
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [offers, setOffers] = useState<Opportunity[]>([]);
   const [company, setCompany] = useState<CompanyProfile | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -50,6 +52,9 @@ export default function RecruiterWorkspacePage() {
   useEffect(() => {
     if (user?.role === "RECRUTEUR") {
       loadData();
+      apiFetch<{ unread_count: number }>("/notifications/unread_count/")
+        .then((res) => setUnreadNotifications(res.unread_count))
+        .catch(() => {});
     }
   }, [user]);
 
@@ -143,6 +148,9 @@ export default function RecruiterWorkspacePage() {
         </button>
         <button className={`tab-btn ${tab === "company" ? "active" : ""}`} onClick={() => setTab("company")}>
           Page Entreprise
+        </button>
+        <button className={`tab-btn ${tab === "notifs" ? "active" : ""}`} onClick={() => setTab("notifs")}>
+          <Bell size={14} /> Notifications ({unreadNotifications})
         </button>
         <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
           <MessageSquare size={14} /> Messagerie
@@ -359,6 +367,13 @@ export default function RecruiterWorkspacePage() {
             Enregistrer la page entreprise
           </button>
         </form>
+      )}
+
+      {tab === "notifs" && (
+        <NotificationList
+          onUnreadChange={setUnreadNotifications}
+          emptyLabel="Aucune notification : les nouvelles candidatures apparaîtront ici."
+        />
       )}
 
       {tab === "messages" && <MessagingWorkspace />}

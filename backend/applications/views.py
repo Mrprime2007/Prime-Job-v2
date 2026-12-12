@@ -62,8 +62,9 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             notification_type="NOUVELLE_CANDIDATURE",
             title=f"Nouvelle candidature : {opportunity.title}",
             message=f"{user} a postulé à votre offre « {opportunity.title} » (Score PrimeMatch : {application.match_score}%).",
-            link=f"/espace/recruteur",
+            link="/espace/recruteur",
             metadata={"application_id": application.id, "opportunity_id": opportunity.id},
+            send_email=True,
         )
 
     @action(detail=True, methods=["patch", "post"], permission_classes=[IsRecruiterOrAdmin])
@@ -103,6 +104,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             message=f"Votre candidature est passée au statut « {application.get_status_display()} ».",
             link="/espace/candidat",
             metadata={"application_id": application.id, "new_status": new_status},
+            send_email=True,
         )
         application.refresh_from_db()
         return Response(ApplicationSerializer(application, context={"request": request}).data)

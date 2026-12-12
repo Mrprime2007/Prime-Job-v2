@@ -5,6 +5,7 @@ import {
   Loader2,
   MessageSquare,
   Paperclip,
+  RefreshCw,
   Send,
   Smartphone,
   X,
@@ -235,6 +236,13 @@ export function MessagingWorkspace({ target, onTargetHandled }: MessagingWorkspa
 
         {loadingList ? (
           <p className="chat-muted">Chargement…</p>
+        ) : error && conversations.length === 0 ? (
+          <div className="chat-muted chat-retry">
+            <p>Impossible de charger vos conversations.</p>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={loadConversations}>
+              <RefreshCw size={13} /> Réessayer
+            </button>
+          </div>
         ) : conversations.length === 0 ? (
           <p className="chat-muted">
             Aucune conversation. Contactez une entreprise depuis une offre ou un candidat depuis
@@ -403,9 +411,12 @@ export function MessagingWorkspace({ target, onTargetHandled }: MessagingWorkspa
         )}
 
         {error && (
-          <p className="chat-error" role="alert">
-            {error}
-          </p>
+          <div className="chat-error" role="alert">
+            <span>{error}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={loadConversations}>
+              <RefreshCw size={13} /> Réessayer
+            </button>
+          </div>
         )}
         {starting && <p className="chat-muted">Ouverture de la conversation…</p>}
       </section>

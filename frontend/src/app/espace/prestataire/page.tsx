@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { MessageSquare } from "lucide-react";
+import { Bell, MessageSquare } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { apiFetch, formatXAF } from "@/lib/api";
 import { MessagingWorkspace } from "@/components/messaging/MessagingWorkspace";
+import { NotificationList } from "@/components/notifications/NotificationList";
 import { PaginatedResponse, ProviderProfile, ServiceOffering, ServiceRequestItem } from "@/types";
 
 export default function ProviderWorkspacePage() {
   const { user, loading: authLoading } = useAuth();
-  const [tab, setTab] = useState<"requests" | "services" | "publish" | "profile" | "messages">(
+  const [tab, setTab] = useState<"requests" | "services" | "publish" | "profile" | "notifs" | "messages">(
     "requests"
   );
   const [requests, setRequests] = useState<ServiceRequestItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [services, setServices] = useState<ServiceOffering[]>([]);
   const [profile, setProfile] = useState<ProviderProfile | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -45,7 +47,12 @@ export default function ProviderWorkspacePage() {
   };
 
   useEffect(() => {
-    if (user?.role === "PRESTATAIRE") loadData();
+    if (user?.role === "PRESTATAIRE") {
+      loadData();
+      apiFetch<{ unread_count: number }>("/notifications/unread_count/")
+        .then((res) => setUnreadNotifications(res.unread_count))
+        .catch(() => {});
+    }
   }, [user]);
 
   const handleRequestStatus = async (reqId: number, status: string) => {
@@ -109,6 +116,9 @@ export default function ProviderWorkspacePage() {
         </button>
         <button className={`tab-btn ${tab === "profile" ? "active" : ""}`} onClick={() => setTab("profile")}>
           Mon Profil Pro
+        </button>
+        <button className={`tab-btn ${tab === "notifs" ? "active" : ""}`} onClick={() => setTab("notifs")}>
+          <Bell size={14} /> Notifications ({unreadNotifications})
         </button>
         <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
           <MessageSquare size={14} /> Messagerie
@@ -223,6 +233,13 @@ export default function ProviderWorkspacePage() {
             </a>
           )}
         </div>
+      )}
+
+      {tab === "notifs" && (
+        <NotificationList
+          onUnreadChange={setUnreadNotifications}
+          emptyLabel="Aucune notification : les nouvelles demandes de service apparaîtront ici."
+        />
       )}
 
       {tab === "messages" && <MessagingWorkspace />}
