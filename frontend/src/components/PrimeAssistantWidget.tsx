@@ -15,16 +15,19 @@ interface AssistantResponse {
 
 const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
   VISITEUR: [
-    "Par où commencer sur Prime Job ?",
-    "Quel compte choisir ?",
+    "Comment postuler à une offre ?",
+    "Comment créer mon compte ?",
+    "Je cherche un stage en informatique à Douala",
   ],
   CANDIDAT: [
     "Comment améliorer mon score PrimeMatch ?",
-    "Quelle orientation métier me convient ?",
+    "Comment améliorer mon CV ?",
+    "Quel métier me convient ?",
   ],
   RECRUTEUR: [
     "Comment attirer plus de bons candidats ?",
     "Comment utiliser PrimeMatch pour trier ?",
+    "Comment publier une offre ?",
   ],
   PRESTATAIRE: [
     "Comment fixer mes tarifs en FCFA ?",
@@ -32,6 +35,7 @@ const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
   ],
   ADMIN: [
     "Quelles priorités de modération traiter ?",
+    "Comment vérifier une entreprise ?",
   ],
 };
 
@@ -57,7 +61,7 @@ export function PrimeAssistantWidget() {
       setReply({
         role: roleKey,
         answer:
-          "Assistant temporairement hors ligne (vérifiez que le backend API est démarré). Vous pouvez toutefois explorer les offres et services depuis le menu.",
+          "Assistant temporairement indisponible. Réessayez dans quelques instants ou explorez les offres et services depuis le menu.",
         tips: [
           "Lancez le serveur backend Django pour activer les diagnostics en temps réel.",
         ],
