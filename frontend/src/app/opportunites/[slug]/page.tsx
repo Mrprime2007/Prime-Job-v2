@@ -301,6 +301,53 @@ export default function OpportunityDetailPage() {
                   <strong>À renforcer :</strong> {match.missing_skills.join(", ")}
                 </div>
               )}
+              {match.must_have_skills && match.must_have_skills.length > 0 && (
+                <div style={{ marginTop: "0.5rem", fontSize: "0.82rem" }}>
+                  <strong>Essentielles :</strong> {match.must_have_skills.join(" · ")}
+                </div>
+              )}
+              {match.related_skills && match.related_skills.length > 0 && (
+                <div style={{ marginTop: "0.4rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                  Transfert reconnu :{" "}
+                  {match.related_skills
+                    .slice(0, 3)
+                    .map((item) => `${item.candidate} → ${item.required}`)
+                    .join(" · ")}
+                </div>
+              )}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.7rem" }}>
+                <span className="badge">Confiance {match.confidence}%</span>
+                {typeof match.profile_completion === "number" && (
+                  <span className="badge">Profil complété {match.profile_completion}%</span>
+                )}
+              </div>
+              {match.quick_wins && match.quick_wins.length > 0 && (
+                <details style={{ marginTop: "0.7rem", fontSize: "0.82rem" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 700 }}>
+                    Plan d&apos;action ({match.quick_wins.length})
+                  </summary>
+                  <ul style={{ margin: "0.45rem 0 0", paddingLeft: "1.05rem", display: "grid", gap: "0.3rem" }}>
+                    {match.quick_wins.map((win) => (
+                      <li key={win.action}>
+                        <strong>{win.action}</strong>{" "}
+                        <span style={{ color: "var(--text-muted)" }}>({win.impact})</span>
+                        <br />
+                        <span style={{ color: "var(--text-muted)" }}>{win.why}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {match.interview_focus && match.interview_focus.length > 0 && (
+                <details style={{ marginTop: "0.5rem", fontSize: "0.82rem" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 700 }}>Préparer l&apos;entretien</summary>
+                  <ul style={{ margin: "0.45rem 0 0", paddingLeft: "1.05rem", display: "grid", gap: "0.3rem" }}>
+                    {match.interview_focus.map((focus) => (
+                      <li key={focus}>{focus}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           )}
         </aside>

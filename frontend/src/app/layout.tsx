@@ -6,6 +6,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PrimeAssistantWidget } from "@/components/PrimeAssistantWidget";
 import { AmbientLayer } from "@/components/AmbientLayer";
+import { IntroSplash } from "@/components/IntroSplash";
 
 export const metadata: Metadata = {
   title: "Prime Job — Emploi, Stages & Services Professionnels",
@@ -24,6 +25,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#4f46e5" },
     { media: "(prefers-color-scheme: dark)", color: "#070b14" },
@@ -38,6 +41,7 @@ export default function RootLayout({
   return (
     <html lang="fr" suppressHydrationWarning>
       <body>
+        <IntroSplash />
         <AmbientLayer />
         <AuthProvider>
           <Navbar />

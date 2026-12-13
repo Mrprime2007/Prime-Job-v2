@@ -15,6 +15,7 @@ from moderation.models import Report
 from opportunities.models import Opportunity
 from services.models import ServiceOffering, ServiceRequest
 
+from .knowledge import match_knowledge
 from .llm_adapter import try_llm_json
 from .primecareer import recommend_career_paths
 
@@ -111,13 +112,25 @@ _INTENTS: list[tuple[str, tuple[str, ...]]] = [
     )),
     ("career", ("metier", "carriere", "orientation", "reconversion", "formation", "etude", "domaine")),
     ("match", ("match", "primematch", "score", "compatibil", "correspondance", "recommand", "pourcentage")),
-    ("salary", ("salaire", "remuner", "tarif", "prix", "combien", "fcfa", "gratification", "honoraire", "budget", "gagner")),
+    ("salary", ("salaire", "remuner", "tarif", "prix", "combien", "fcfa", "gratification", "honoraire", "gagner")),
     ("messaging", ("message", "messagerie", "whatsapp", "contact", "notification", "discut", "ecrire a")),
     ("location", ("autour de moi", "geolocal", "localis", "ville", "pres de", "proche", "ma region")),
     ("provider", ("prestataire", "prestation", "mes services", "devis", "demande de service", "freelanc")),
     ("recruiter", ("recrut", "publier", "candidats", "trier", "mon entreprise", "attirer")),
     ("admin", ("admin", "signalement", "moder", "verif", "gerer la plateforme")),
     ("search", ("cherche", "trouver", "offre", "emploi", "stage", "job", "opportunit", "primesearch", "travail")),
+    ("coaching", (
+        "objectif", "habitude", "routine", "prioris", "eisenhower", "pareto", "procrastin",
+        "concentration", "focus", "productivite", "motivation", "confiance en moi",
+        "stress", "anxiete", "epuisement", "burn out", "apprendre", "apprentissage",
+        "communication", "storytelling", "negoci", "personal branding", "marque personnelle",
+        "marketing", "4p", "positionnement", "proposition de valeur", "reseaux sociaux",
+        "vendre", "vente", "prospection", "objection", "pricing", "fidelis",
+        "management", "manager", "leadership", "equipe", "deleguer", "feedback",
+        "entretien annuel", "recrutement", "gestion de projet", "jalon", "risque",
+        "decision", "conflit", "changement", "budget", "epargne", "tresorerie",
+        "developpement personnel", "livre", "covey", "kahneman", "dweck", "newport",
+    )),
     ("help", ("qui es", "que fais", "que peux", "comment ca marche", "fonctionnalit", "c est quoi", "aide", "aider", "besoin d aide")),
 ]
 
@@ -215,6 +228,23 @@ def _local_answer(
             "next_actions": actions,
         }
 
+    if intent == "coaching":
+        knowledge = match_knowledge(question, role)
+        if knowledge:
+            next_actions = (
+                [
+                    {"label": "Ouvrir mon espace candidat", "href": "/espace/candidat"},
+                    {"label": "Voir les offres & stages", "href": "/opportunites"},
+                ]
+                if role == UserRole.CANDIDAT
+                else actions
+            )
+            return {
+                "answer": knowledge["answer"],
+                "tips": knowledge["tips"],
+                "next_actions": next_actions,
+            }
+
     if intent == "interview":
         return {
             "answer": (
@@ -237,8 +267,10 @@ def _local_answer(
         if role == UserRole.CANDIDAT:
             answer = (
                 "Ouvrez votre espace candidat → onglet « Outils IA (CV & Lettre) ». PrimeCV construit un CV "
-                "propre à partir de votre profil (export PDF) et PrimeLettre rédige une lettre ciblée en "
-                "français ou en anglais."
+                "propre à partir de votre profil, avec le type de CV adapté (anti-chronologique, "
+                "chronologique, par compétences, mixte, débutant ou vidéo) et un modèle visuel au choix "
+                "(moderne, classique, professionnel, minimaliste, créatif, artistique, ATS). Export PDF, "
+                "texte ou HTML, et PrimeLettre rédige une lettre ciblée en français ou en anglais."
             )
             next_actions = [
                 {"label": "Générer mon CV (PrimeCV)", "href": "/espace/candidat"},
@@ -256,6 +288,7 @@ def _local_answer(
             "answer": answer,
             "tips": [
                 "Complétez d'abord compétences, expériences et formations : PrimeCV les réutilise automatiquement.",
+                "Choisissez le type de CV selon votre parcours : débutant si peu d'expérience, par compétences si votre parcours est atypique.",
                 "Téléversez votre CV au format PDF pour postuler en un clic.",
                 "Adaptez la lettre à l'offre : nom de l'entreprise, poste exact et 1 à 2 réalisations concrètes.",
             ],
@@ -370,6 +403,14 @@ def _local_answer(
         }
 
     if intent == "salary":
+        if _has(_normalize(question), "negoci"):
+            knowledge = match_knowledge(question, role)
+            if knowledge:
+                return {
+                    "answer": knowledge["answer"],
+                    "tips": knowledge["tips"],
+                    "next_actions": actions,
+                }
         if role == UserRole.PRESTATAIRE:
             answer = (
                 "Sur Prime Job, affichez un tarif clair en FCFA : forfait pour un livrable précis, tarif "
@@ -537,6 +578,14 @@ def _local_answer(
         }
 
     # Fallback : question libre non reconnue → reste utile et contextuel.
+    knowledge = match_knowledge(question, role)
+    if knowledge:
+        return {
+            "answer": knowledge["answer"],
+            "tips": knowledge["tips"],
+            "next_actions": actions,
+        }
+
     if matches:
         answer = (
             f"Pour « {question.strip()} », voici les résultats les plus proches sur Prime Job : "

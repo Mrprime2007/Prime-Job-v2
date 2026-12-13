@@ -10,11 +10,12 @@ Plateforme web intelligente dédiée à l'**emploi**, aux **stages** et aux **se
 - **Frontend** : Next.js 15 (App Router) + React + TypeScript + CSS moderne (Design System dédié)
 - **Conteneurisation** : Docker & Docker Compose
 - **Moteur IA (`ai_engine`)** : Architecture hybride (moteur déterministe explicable prêt à l'emploi + adaptateur optionnel LLM OpenAI/Gemini via variable d'environnement)
-  - `PrimeMatch` : Scoring de compatibilité (70 % compétences, 20 % expérience, 10 % localisation)
-  - `PrimeCV` : Structuration, reformulation et adaptation de CV
-  - `PrimeCareer` : Analyse des écarts de compétences et pistes d'orientation
-  - `PrimeInterview` : Génération de questions ciblées et évaluation structurée
-  - `PrimeSearch` : Compréhension de requêtes en langage naturel (FR/EN)
+  - `PrimeMatch` : scoring de compatibilité explicable (compétences 70 %, expérience 20 %, localisation 10 %), avec compétences essentielles pondérées, compétences proches/transférables, preuve pour chaque point attribué, plan d'action, complétude de profil et axes d'entretien
+  - `PrimeCV` : 6 types de CV (anti-chronologique, chronologique, par compétences, mixte, débutant, vidéo) × 7 modèles visuels, adaptation au métier et recommandation automatique
+  - `PrimeCareer` : analyse des écarts de compétences et pistes d'orientation
+  - `PrimeInterview` : entretien structuré (questions comportementales STAR + techniques par métier) et grille d'évaluation détaillée (clarté, structure, impact, pertinence, appropriation)
+  - `PrimeSearch` : compréhension de requêtes en langage naturel (FR/EN), expressions entre guillemets, exclusions (`-mot`, `NOT`, `sauf`), salaire minimum (`300k`, `250 000 FCFA`), classement par pertinence et élargissement transparent des critères
+  - `PrimeAssistant` : assistant conversationnel local couvrant emploi, CV, entretiens, développement personnel, marketing et management (socle de connaissances de 27 thèmes)
 
 ## Améliorations apportées par rapport au cahier des charges initial
 
@@ -25,6 +26,16 @@ Plateforme web intelligente dédiée à l'**emploi**, aux **stages** et aux **se
 5. **Adaptation marché camerounais & africain** : devise `XAF (FCFA)` par défaut, référentiel de villes locales (Yaoundé, Douala, Buea, Bafoussam, Garoua, Kribi, etc.), contact WhatsApp optionnel pour prestataires.
 6. **Moteur IA hybride** : fonctionne immédiatement hors-ligne grâce au parsing/scoring sémantique local, et bascule vers un LLM si `AI_PROVIDER_API_KEY` est défini.
 7. **Jeu de données de démonstration** (`python manage.py seed_primejob`) et suite de tests automatisés.
+8. **Identité visuelle et animations** : logo « mallette » dégradé indigo → cyan → émeraude (SVG + PNG 512/192/180), écran d'ouverture « Bienvenue sur Prime Job » (aussi sur mobile), célébration d'inscription (logo qui s'ouvre en 3D, confettis, message personnalisé selon le rôle) et effets saisonniers d'hiver discrets.
+9. **Navigation professionnelle** : barre avec pastilles actives, badges de messages/notifications, avatar et rôle, panneau mobile animé, élévation au défilement.
+10. **Remise à zéro sécurisée** : `python manage.py reset_primejob` vide les données et les comptes tout en conservant l'administrateur et le référentiel de compétences (`--dry-run` disponible).
+
+## Déploiement actuel
+
+- Frontend : https://prime-job-frontend.vercel.app
+- API : https://prime-job-backend.vercel.app/api/v1/health/
+- Documentation : https://prime-job-backend.vercel.app/api/docs/
+- Base : PostgreSQL Neon (`fra1`), fichiers média stockés en base
 
 ## Démarrage rapide avec Docker
 

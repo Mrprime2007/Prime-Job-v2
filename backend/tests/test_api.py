@@ -687,3 +687,126 @@ def test_primesearch_validates_query_and_limit(api_client, demo_actors):
     )
     assert limited.status_code == status.HTTP_200_OK
     assert limited.data["count"] <= 1
+
+@pytest.mark.django_db
+def test_primematch_explains_related_skills_and_weights(api_client, demo_actors):
+    """PrimeMatch : une compétence proche est créditée et chaque point est justifié."""
+    drf = Skill.objects.create(name="Django REST Framework", category="Backend")
+    job = demo_actors["job"]
+    job.required_skills.set([drf])
+
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    res = api_client.get(f"/api/v1/ai/primematch/{job.slug}/")
+    assert res.status_code == status.HTTP_200_OK
+
+    data = res.data
+    assert data["breakdown"]["skills_score"] == 75.0
+    assert data["skill_evidence"][0]["match"] == "proche"
+    assert data["skill_evidence"][0]["credit"] == 75
+    assert data["related_skills"][0]["candidate"] == "Django"
+    assert data["related_skills"][0]["required"] == "Django REST Framework"
+    assert sum(data["weights"].values()) == 100
+    assert 0 < data["confidence"] <= 100
+    assert data["advice"]
+
+
+@pytest.mark.django_db
+def test_primesearch_supports_phrases_and_exclusions(api_client, demo_actors):
+    """PrimeSearch : guillemets pour une expression exacte, « - » pour exclure."""
+    res = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {"query": 'stage "développement web" -marketing'},
+        format="json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+
+    criteria = res.data["extracted_criteria"]
+    assert criteria["phrases"] == ["développement web"]
+    assert criteria["exclude_keywords"] == ["marketing"]
+    assert res.data["count"] >= 1
+    labels = {chip["key"]: chip for chip in res.data["criteria_display"]}
+    assert labels["phrases"]["values"] == ["développement web"]
+    assert labels["exclude_keywords"]["values"] == ["marketing"]
+
+
+@pytest.mark.django_db
+def test_primeinterview_structured_output_and_star_evaluation(api_client, demo_actors):
+    """PrimeInterview : questions structurées par métier et grille STAR explicite."""
+    api_client.force_authenticate(user=demo_actors["candidate"])
+    res = api_client.post(
+        "/api/v1/ai/primeinterview/questions/",
+        {"role_title": "Community Manager"},
+        format="json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+
+    data = res.data
+    assert data["method"] == "Entretien structuré + STAR"
+    assert data["job_family"]["id"] == "marketing"
+    assert len(data["questions"]) >= 5
+    assert all(q["expected_points"] for q in data["questions"])
+    assert any(q["category"] == "Compétences techniques" for q in data["questions"])
+    assert data["preparation_tips"]
+
+    first = data["questions"][0]
+    eval_res = api_client.post(
+        "/api/v1/ai/primeinterview/evaluate/",
+        {
+            "question": first["question"],
+            "answer": (
+                "Lors de mon stage, l'objectif était de lancer une campagne pour 300 clients. "
+                "J'ai analysé l'audience, préparé un calendrier de contenus et coordonné "
+                "le graphiste. Résultat : 40% de demandes supplémentaires en un mois."
+            ),
+            "expected_points": first["expected_points"],
+        },
+        format="json",
+    )
+    assert eval_res.status_code == status.HTTP_200_OK
+    evaluation = eval_res.data
+    assert set(evaluation["criteria"]) == {
+        "clarte",
+        "structure_star",
+        "impact_concret",
+        "pertinence",
+        "appropriation",
+    }
+    assert evaluation["star_breakdown"]["action"]["detected"] is True
+    assert evaluation["star_breakdown"]["resultat"]["detected"] is True
+    assert evaluation["overall_score"] >= 60
+    assert evaluation["improvements"]
+    assert len(evaluation["model_outline"]) >= 4
+
+@pytest.mark.django_db
+def test_primesearch_extracts_salary_and_relaxes(api_client, demo_actors):
+    """PrimeSearch : un salaire minimum est extrait, filtré puis retiré si besoin."""
+    from ai_engine.primesearch import parse_natural_query
+
+    criteria = parse_natural_query("Développeur Python à Yaoundé au moins 300k FCFA")
+    assert criteria["salary_min"] == 300000
+    assert not any(token.startswith("300") for token in criteria["keywords"])
+
+    job = demo_actors["job"]
+    job.salary_min = 250000
+    job.salary_max = 450000
+    job.save(update_fields=["salary_min", "salary_max"])
+
+    res = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {"query": "Développeur Python 300k FCFA"},
+        format="json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+    assert res.data["extracted_criteria"]["salary_min"] == 300000
+    assert res.data["relaxed"] is False
+    assert res.data["removed_criteria"] == []
+    assert job.slug in [item["slug"] for item in res.data["results"]]
+
+    other = api_client.post(
+        "/api/v1/ai/primesearch/",
+        {"query": "Développeur Python 900k FCFA"},
+        format="json",
+    )
+    assert other.status_code == status.HTTP_200_OK
+    assert other.data["relaxed"] is True
+    assert "Salaire" in other.data["removed_criteria"]

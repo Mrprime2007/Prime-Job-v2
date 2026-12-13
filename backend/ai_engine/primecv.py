@@ -15,6 +15,7 @@ compétences ou certifications *suggérées* à valider par le candidat.
 """
 
 import re
+import unicodedata
 
 from .job_families import (
     DEFAULT_SECTION_ORDER,
@@ -59,6 +60,215 @@ EDUCATION_LEVEL_LABELS = {
     "master": "Master / Ingénieur",
     "doctorat": "Doctorat",
 }
+
+# ---------------------------------------------------------------------------
+# Types de CV et modèles visuels
+#
+# Les six types reprennent les grandes familles de CV utilisées par les
+# recruteurs francophones : anti-chronologique, chronologique, par compétences,
+# mixte, débutant et vidéo. Les modèles visuels sont des créations originales
+# Prime Job (aucun fichier tiers n'est copié).
+# ---------------------------------------------------------------------------
+
+CV_TYPES = {
+    "anti_chronologique": {
+        "id": "anti_chronologique",
+        "label": "Anti-chronologique",
+        "description": "Le format classique : expériences de la plus récente à la plus ancienne.",
+        "reason": "Recommandé quand votre expérience la plus récente est proche du poste visé.",
+        "order": ["profil", "competences", "experiences", "formation", "langues"],
+        "experience_order": "desc",
+        "bullet_limit": None,
+        "tip": "Placez vos missions les plus récentes en premier et quantifiez chaque résultat.",
+    },
+    "chronologique": {
+        "id": "chronologique",
+        "label": "Chronologique",
+        "description": "Le parcours est présenté de l'expérience la plus ancienne à la plus récente.",
+        "reason": "Utile lorsque l'employeur demande explicitement l'ordre chronologique ou pour montrer une évolution.",
+        "order": ["profil", "competences", "experiences", "formation", "langues"],
+        "experience_order": "asc",
+        "bullet_limit": None,
+        "tip": "Montrez l'évolution de vos responsabilités d'un poste à l'autre.",
+    },
+    "competences": {
+        "id": "competences",
+        "label": "Par compétences",
+        "description": "Le CV thématique met les compétences au premier plan et résume les expériences.",
+        "reason": "Recommandé pour un parcours atypique, une reconversion ou des compétences acquises hors emploi.",
+        "order": ["profil", "competences", "experiences", "formation", "langues"],
+        "experience_order": "desc",
+        "bullet_limit": 1,
+        "tip": "Regroupez vos compétences par domaine et rattachez-y vos expériences les plus pertinentes.",
+    },
+    "mixte": {
+        "id": "mixte",
+        "label": "Mixte (combiné)",
+        "description": "Compétences et expériences se complètent, avec des expériences résumées.",
+        "reason": "Recommandé si vous avez plusieurs expériences et de nombreuses compétences transversales.",
+        "order": ["profil", "competences", "experiences", "formation", "langues"],
+        "experience_order": "desc",
+        "bullet_limit": 2,
+        "tip": "Faites le lien entre chaque compétence clé et une expérience concrète.",
+    },
+    "debutant": {
+        "id": "debutant",
+        "label": "Débutant / étudiant",
+        "description": "La formation et les compétences passent devant les expériences.",
+        "reason": "Recommandé pour un premier emploi, un stage, une alternance ou un profil junior.",
+        "order": ["profil", "formation", "competences", "experiences", "langues"],
+        "experience_order": "desc",
+        "bullet_limit": None,
+        "tip": "Mettez en avant vos diplômes, projets académiques, stages et activités extra-scolaires.",
+    },
+    "video": {
+        "id": "video",
+        "label": "CV vidéo",
+        "description": "Un CV classique accompagné d'un script de présentation filmée de 60 à 90 secondes.",
+        "reason": "Recommandé pour les métiers créatifs, commerciaux ou lorsque l'offre demande une vidéo.",
+        "order": ["profil", "video", "experiences", "competences", "formation", "langues"],
+        "experience_order": "desc",
+        "bullet_limit": 2,
+        "tip": "Filmez-vous dans un lieu calme et lumineux ; le CV vidéo complète le CV écrit, il ne le remplace pas.",
+    },
+}
+
+CV_STYLES = {
+    "moderne": {
+        "id": "moderne",
+        "label": "Moderne",
+        "description": "Titres colorés, mise en page aérée et hiérarchie claire.",
+    },
+    "classique": {
+        "id": "classique",
+        "label": "Classique",
+        "description": "Sobre et intemporel, adapté à l'administration et à la comptabilité.",
+    },
+    "professionnel": {
+        "id": "professionnel",
+        "label": "Professionnel",
+        "description": "Structuré et lisible, pensé pour les grandes entreprises.",
+    },
+    "minimaliste": {
+        "id": "minimaliste",
+        "label": "Minimaliste",
+        "description": "Épuré, sans fioritures, excellent pour les candidatures en ligne.",
+    },
+    "creatif": {
+        "id": "creatif",
+        "label": "Créatif",
+        "description": "Accents de couleur et personnalité marquée pour les métiers créatifs.",
+    },
+    "artistique": {
+        "id": "artistique",
+        "label": "Artistique",
+        "description": "Plus expressif, pour les profils design, communication et arts.",
+    },
+    "ats": {
+        "id": "ats",
+        "label": "ATS",
+        "description": "Une seule colonne, sans graphique, optimisé pour les logiciels de recrutement.",
+    },
+}
+
+_CV_TYPE_ALIASES = {
+    "auto": "auto",
+    "automatique": "auto",
+    "detection_automatique": "auto",
+    "anti_chronologique": "anti_chronologique",
+    "antichronologique": "anti_chronologique",
+    "classique": "anti_chronologique",
+    "chronologique": "chronologique",
+    "inverse": "chronologique",
+    "competences": "competences",
+    "par_competences": "competences",
+    "thematique": "competences",
+    "fonctionnel": "competences",
+    "mixte": "mixte",
+    "combine": "mixte",
+    "debutant": "debutant",
+    "etudiant": "debutant",
+    "junior": "debutant",
+    "video": "video",
+    "cv_video": "video",
+}
+
+
+def _cv_key(value: str) -> str:
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char)).lower()
+    return re.sub(r"[^a-z0-9]+", "_", text).strip("_")
+
+
+def _public_cv_type(cv_type: dict) -> dict:
+    return {
+        "id": cv_type["id"],
+        "label": cv_type["label"],
+        "description": cv_type["description"],
+        "reason": cv_type["reason"],
+        "tip": cv_type["tip"],
+    }
+
+
+def list_cv_types() -> list[dict]:
+    return [_public_cv_type(cv_type) for cv_type in CV_TYPES.values()]
+
+
+def list_cv_styles() -> list[dict]:
+    return [dict(style) for style in CV_STYLES.values()]
+
+
+def _recommend_cv_type(
+    experiences_count: int,
+    skills_count: int,
+    seniority: str,
+    has_education: bool,
+) -> str:
+    if seniority == "stage":
+        return "debutant"
+    if experiences_count == 0:
+        return "debutant" if has_education else "competences"
+    if seniority == "junior" and experiences_count <= 1:
+        return "debutant"
+    if skills_count >= 8 and experiences_count <= 1:
+        return "competences"
+    if experiences_count >= 3:
+        return "anti_chronologique"
+    return "mixte"
+
+
+def _resolve_cv_type(value: str, recommended: str) -> str:
+    key = _cv_key(value)
+    if not key or key == "auto":
+        return recommended
+    return _CV_TYPE_ALIASES.get(key, recommended)
+
+
+def _resolve_cv_style(value: str) -> str:
+    key = _cv_key(value)
+    return key if key in CV_STYLES else "moderne"
+
+
+def _experience_year(item: dict) -> int | None:
+    match = re.search(r"(19|20)\d{2}", item.get("period", "") or "")
+    return int(match.group(0)) if match else None
+
+
+def _order_experiences(items: list[dict], direction: str) -> list[dict]:
+    if len(items) < 2:
+        return list(items)
+    years = [_experience_year(item) for item in items]
+    if sum(1 for year in years if year) >= 2:
+        fallback = 0 if direction == "desc" else 9999
+        indexed = list(enumerate(items))
+        indexed.sort(
+            key=lambda pair: years[pair[0]] or fallback,
+            reverse=(direction == "desc"),
+        )
+        return [item for _, item in indexed]
+    if direction == "asc":
+        return list(reversed(items))
+    return list(items)
 
 
 def _detect_seniority(years: int | None, seniority: str, opportunity=None) -> str:
@@ -214,6 +424,8 @@ def analyze_and_enhance_cv(
     contact: dict | None = None,
     education_level: str = "",
     years_of_experience: int | None = None,
+    cv_type: str = "",
+    cv_style: str = "",
 ) -> dict:
     """PrimeCV : structure, reformule et adapte un CV au métier visé.
 
@@ -312,6 +524,34 @@ def analyze_and_enhance_cv(
                 {"title": "", "company": "", "period": "", "bullets": [improved]}
             )
 
+    # 3 bis. Type de CV et modèle visuel.
+    education_items = _normalize_education(education)
+    if not education_items and education_level:
+        education_items.append(
+            {
+                "degree": EDUCATION_LEVEL_LABELS.get(education_level, education_level),
+                "school": "",
+                "year": "",
+            }
+        )
+    recommended_type = _recommend_cv_type(
+        len(document_experiences),
+        len(detected_skills),
+        detected_seniority,
+        bool(education_items),
+    )
+    cv_type_id = _resolve_cv_type(cv_type, recommended_type)
+    cv_style_id = _resolve_cv_style(cv_style)
+    cv_type_def = CV_TYPES[cv_type_id]
+
+    bullet_limit = cv_type_def.get("bullet_limit")
+    if bullet_limit is not None:
+        for experience in document_experiences:
+            experience["bullets"] = experience["bullets"][:bullet_limit]
+    document_experiences = _order_experiences(
+        document_experiences, cv_type_def.get("experience_order", "desc")
+    )
+
     # 4. Score de complétude et recommandations.
     score = 30
     if headline.strip() or role:
@@ -375,6 +615,9 @@ def analyze_and_enhance_cv(
     tailoring_tips.append(
         "Verbes d'action à privilégier : " + ", ".join(family.get("action_verbs", [])[:6]) + "."
     )
+    tailoring_tips.append(
+        f"Type de CV « {cv_type_def['label']} » : {cv_type_def['tip']}"
+    )
 
     # 6. Synthèse professionnelle.
     summary_parts = [family.get("pitch", "")]
@@ -421,15 +664,6 @@ def analyze_and_enhance_cv(
         }
     )
 
-    education_items = _normalize_education(education)
-    if not education_items and education_level:
-        education_items.append(
-            {
-                "degree": EDUCATION_LEVEL_LABELS.get(education_level, education_level),
-                "school": "",
-                "year": "",
-            }
-        )
     if document_experiences:
         sections.append(
             {
@@ -450,10 +684,40 @@ def analyze_and_enhance_cv(
     if language_items:
         sections.append({"type": "langues", "title": section_titles["langues"], "items": language_items})
 
-    # Ordre adapté aux profils juniors / stages : la formation avant l'expérience.
-    order = DEFAULT_SECTION_ORDER
-    if detected_seniority not in {"stage", "junior"}:
-        order = ["profil", "competences", "experiences", "formation", "langues"]
+    if cv_type_id == "video":
+        first_experience = document_experiences[0] if document_experiences else None
+        achievement = (
+            first_experience["bullets"][0]
+            if first_experience and first_experience["bullets"]
+            else ""
+        )
+        target_label = role or family["label"]
+        video_script = [
+            f"0–10 s — Présentation : « Bonjour, je m'appelle {full_name or 'votre prénom'} et je suis {headline_final}. »",
+            f"10–30 s — Parcours : résumez en deux phrases votre expérience la plus pertinente pour le poste de {target_label}.",
+        ]
+        if achievement:
+            video_script.append(f"30–55 s — Réalisation : « {achievement} »")
+        else:
+            video_script.append(
+                "30–55 s — Réalisation : citez un projet, un stage ou une mission dont vous êtes fier(e), avec un résultat concret."
+            )
+        video_script.append(
+            f"55–75 s — Motivation : expliquez pourquoi le poste de {target_label} correspond à votre projet."
+        )
+        video_script.append(
+            "75–90 s — Conclusion : remerciez le recruteur et proposez un échange."
+        )
+        sections.append(
+            {
+                "type": "video",
+                "title": "Script CV vidéo (60–90 s)",
+                "items": video_script,
+            }
+        )
+
+    # Ordre des rubriques propre au type de CV choisi.
+    order = cv_type_def["order"]
     sections.sort(key=lambda section: order.index(section["type"]) if section["type"] in order else len(order))
 
     ats_keywords = _dedupe(
@@ -487,6 +751,19 @@ def analyze_and_enhance_cv(
         "summary": summary,
         "sections": sections,
         "ats_keywords": ats_keywords,
+        "cv_type": {
+            "id": cv_type_id,
+            "label": cv_type_def["label"],
+            "description": cv_type_def["description"],
+        },
+        "cv_style": {
+            "id": cv_style_id,
+            "label": CV_STYLES[cv_style_id]["label"],
+        },
+        "recommended_cv_type": {
+            "id": recommended_type,
+            "label": CV_TYPES[recommended_type]["label"],
+        },
     }
 
     # 8. Passage optionnel par le LLM : il ne remplace que les champs de
@@ -530,6 +807,9 @@ def analyze_and_enhance_cv(
             "id": detected_seniority,
             "label": SENIORITY_LABELS.get(detected_seniority, ""),
         },
+        "cv_type": _public_cv_type(cv_type_def),
+        "cv_style": dict(CV_STYLES[cv_style_id]),
+        "recommended_cv_type": _public_cv_type(CV_TYPES[recommended_type]),
         "completeness_score": min(100, score),
         "improved_headline": cv_document["headline"],
         "extracted_skills": detected_skills,

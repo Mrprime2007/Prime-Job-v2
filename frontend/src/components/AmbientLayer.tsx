@@ -198,6 +198,18 @@ export function AmbientLayer() {
     };
   }, []);
 
+  // Expose la saison active au CSS : permet des effets ciblés (givre d'hiver,
+  // fissures de glace sur les cartes et les icônes) sans toucher aux composants.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (resolved === "off" || reducedMotion) {
+      root.removeAttribute("data-ambient");
+      return;
+    }
+    root.setAttribute("data-ambient", resolved);
+    return () => root.removeAttribute("data-ambient");
+  }, [resolved, reducedMotion]);
+
   const cycleMode = () => {
     const next = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
     setMode(next);

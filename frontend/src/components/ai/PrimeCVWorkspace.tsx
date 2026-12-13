@@ -11,6 +11,8 @@ import {
 } from "@/lib/text";
 import type {
   CandidateProfile,
+  CVStyleOption,
+  CVTypeOption,
   JobFamilyOption,
   Opportunity,
   PrimeCVResult,
@@ -28,15 +30,19 @@ const SENIORITY_OPTIONS = [
 
 interface Props {
   families: JobFamilyOption[];
+  cvTypes: CVTypeOption[];
+  cvStyles: CVStyleOption[];
   opportunities: Opportunity[];
   profile: CandidateProfile | null;
 }
 
-export function PrimeCVWorkspace({ families, opportunities, profile }: Props) {
+export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, profile }: Props) {
   const [targetRole, setTargetRole] = useState(profile?.headline || "");
   const [sector, setSector] = useState("");
   const [familyId, setFamilyId] = useState("");
   const [seniority, setSeniority] = useState("");
+  const [cvType, setCvType] = useState("");
+  const [cvStyle, setCvStyle] = useState("moderne");
   const [opportunitySlug, setOpportunitySlug] = useState("");
   const [rawText, setRawText] = useState("");
   const [result, setResult] = useState<PrimeCVResult | null>(null);
@@ -71,6 +77,8 @@ export function PrimeCVWorkspace({ families, opportunities, profile }: Props) {
           sector,
           job_family: familyId,
           seniority,
+          cv_type: cvType || undefined,
+          cv_style: cvStyle || undefined,
           opportunity_slug: opportunitySlug || undefined,
         }),
       });
@@ -187,6 +195,42 @@ export function PrimeCVWorkspace({ families, opportunities, profile }: Props) {
           </div>
         </div>
 
+        <div className="ai-field-row">
+          <div>
+            <label className="label">Type de CV</label>
+            <select className="select" value={cvType} onChange={(e) => setCvType(e.target.value)}>
+              <option value="">Détection automatique</option>
+              {cvTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+            {(() => {
+              const selected = cvTypes.find((type) => type.id === cvType);
+              return selected ? (
+                <p className="field-hint">{selected.description}</p>
+              ) : (
+                <p className="field-hint">PrimeCV choisit le type le plus adapté à votre parcours.</p>
+              );
+            })()}
+          </div>
+          <div>
+            <label className="label">Modèle visuel</label>
+            <select className="select" value={cvStyle} onChange={(e) => setCvStyle(e.target.value)}>
+              {cvStyles.map((style) => (
+                <option key={style.id} value={style.id}>
+                  {style.label}
+                </option>
+              ))}
+            </select>
+            <p className="field-hint">
+              {cvStyles.find((style) => style.id === cvStyle)?.description ||
+                "Modèle moderne, lisible sur mobile et à l'impression."}
+            </p>
+          </div>
+        </div>
+
         <div>
           <label className="label">Éléments à intégrer (optionnel)</label>
           <textarea
@@ -240,6 +284,14 @@ export function PrimeCVWorkspace({ families, opportunities, profile }: Props) {
                 <div className="doc-meta-tile">
                   <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Niveau</span>
                   <strong style={{ fontSize: "0.92rem" }}>{result.seniority.label}</strong>
+                </div>
+                <div className="doc-meta-tile">
+                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Type de CV</span>
+                  <strong style={{ fontSize: "0.92rem" }}>{result.cv_type?.label}</strong>
+                </div>
+                <div className="doc-meta-tile">
+                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>Modèle</span>
+                  <strong style={{ fontSize: "0.92rem" }}>{result.cv_style?.label}</strong>
                 </div>
               </div>
 

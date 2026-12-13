@@ -23,6 +23,8 @@ import { NotificationList } from "@/components/notifications/NotificationList";
 import {
   ApplicationItem,
   CandidateProfile,
+  CVStyleOption,
+  CVTypeOption,
   JobFamilyListResponse,
   JobFamilyOption,
   Opportunity,
@@ -49,6 +51,8 @@ export default function CandidateWorkspacePage() {
 
   // Référentiels partagés par les ateliers PrimeCV / PrimeLettre.
   const [jobFamilies, setJobFamilies] = useState<JobFamilyOption[]>([]);
+  const [cvTypes, setCvTypes] = useState<CVTypeOption[]>([]);
+  const [cvStyles, setCvStyles] = useState<CVStyleOption[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
 
   // PrimeCareer / PrimeInterview
@@ -56,8 +60,20 @@ export default function CandidateWorkspacePage() {
   const [careerResult, setCareerResult] = useState<Record<string, unknown> | null>(null);
   const [interviewRole, setInterviewRole] = useState("Développeur Full-Stack Python / Next.js");
   const [questions, setQuestions] = useState<
-    Array<{ id: number; category: string; question: string; expected_points: string[] }>
+    Array<{
+      id: number;
+      category: string;
+      competency?: string;
+      question: string;
+      expected_points: string[];
+      star_focus?: string;
+      follow_up?: string;
+      answer_tips?: string[];
+      target_seconds?: number;
+      difficulty?: string;
+    }>
   >([]);
+  const [activeQuestion, setActiveQuestion] = useState(0);
   const [answerText, setAnswerText] = useState("");
   const [evalResult, setEvalResult] = useState<Record<string, unknown> | null>(null);
 
@@ -86,7 +102,11 @@ export default function CandidateWorkspacePage() {
       .catch(() => {});
 
     apiFetch<JobFamilyListResponse>("/ai/job-families/")
-      .then((res) => setJobFamilies(res.families))
+      .then((res) => {
+        setJobFamilies(res.families);
+        setCvTypes(res.cv_types || []);
+        setCvStyles(res.cv_styles || []);
+      })
       .catch(() => {});
 
     apiFetch<PaginatedResponse<Opportunity>>("/opportunities/")
@@ -150,26 +170,57 @@ export default function CandidateWorkspacePage() {
 
   const runGenerateQuestions = async () => {
     const res = await apiFetch<{
-      questions: Array<{ id: number; category: string; question: string; expected_points: string[] }>;
+      questions: Array<{
+        id: number;
+        category: string;
+        competency?: string;
+        question: string;
+        expected_points: string[];
+        star_focus?: string;
+        follow_up?: string;
+        answer_tips?: string[];
+        target_seconds?: number;
+        difficulty?: string;
+      }>;
     }>("/ai/primeinterview/questions/", {
       method: "POST",
       body: JSON.stringify({ role_title: interviewRole }),
     });
     setQuestions(res.questions);
+    setActiveQuestion(0);
     setEvalResult(null);
   };
 
   const runEvaluateAnswer = async () => {
     if (!questions.length || !answerText.trim()) return;
+    const current = questions[activeQuestion] || questions[0];
     const res = await apiFetch<Record<string, unknown>>("/ai/primeinterview/evaluate/", {
       method: "POST",
       body: JSON.stringify({
-        question: questions[0].question,
+        question: current.question,
         answer: answerText,
-        expected_points: questions[0].expected_points,
+        expected_points: current.expected_points,
       }),
     });
     setEvalResult(res);
+  };
+
+  const currentQuestion = questions[activeQuestion] || questions[0] || null;
+  const evalCriteria =
+    (evalResult?.criteria as Record<string, number> | undefined) || {};
+  const evalStar =
+    (evalResult?.star_breakdown as
+      | Record<string, { label: string; score: number; detected: boolean }>
+      | undefined) || {};
+  const evalStrengths = (evalResult?.strengths as string[] | undefined) || [];
+  const evalImprovements = (evalResult?.improvements as string[] | undefined) || [];
+  const evalOutline = (evalResult?.model_outline as string[] | undefined) || [];
+  const criterionLabels: Record<string, string> = {
+    clarte: "Clarté",
+    structure_star: "Structure STAR",
+    impact_concret: "Impact concret",
+    pertinence: "Pertinence",
+    appropriation: "Appropriation",
   };
 
   if (authLoading) return <div className="container" style={{ paddingTop: "2rem" }}>Chargement...</div>;
@@ -231,13 +282,51 @@ export default function CandidateWorkspacePage() {
               <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
                 {opportunity.company.name} • {opportunity.location_city}
               </p>
+              <div style={{ fontSize: "0.84rem", fontWeight: 600, marginTop: "0.35rem" }}>
+                {primematch.verdict}
+                {typeof primematch.confidence === "number" && (
+                  <span style={{ fontWeight: 400, color: "var(--text-muted)" }}>
+                    {" "}• indice de confiance {primematch.confidence}%
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: "0.45rem", marginTop: "0.7rem" }}>
+                {[
+                  ["Compétences", primematch.breakdown.skills_score, primematch.weights.skills],
+                  ["Expérience", primematch.breakdown.experience_score, primematch.weights.experience],
+                  ["Localisation", primematch.breakdown.location_score, primematch.weights.location],
+                ].map(([label, score, weight]) => (
+                  <div key={String(label)}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                      <span>{label} ({weight}%)</span>
+                      <span>{score}</span>
+                    </div>
+                    <div className="progress-track">
+                      <div className="progress-fill" style={{ width: `${Math.max(0, Math.min(100, Number(score)))}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               <div style={{ marginTop: "0.75rem", fontSize: "0.84rem" }}>
                 <strong>Compétences correspondantes :</strong>{" "}
                 {primematch.matched_skills.join(", ") || "Aucune détectée"}
               </div>
+              {primematch.related_skills && primematch.related_skills.length > 0 && (
+                <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+                  <strong>Compétences transférables :</strong>{" "}
+                  {primematch.related_skills.map((item) => `${item.candidate} → ${item.required}`).join(", ")}
+                </div>
+              )}
               {primematch.missing_skills.length > 0 && (
                 <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
                   <strong>À compléter :</strong> {primematch.missing_skills.join(", ")}
+                </div>
+              )}
+              {primematch.advice && primematch.advice.length > 0 && (
+                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.45rem" }}>
+                  💡 {primematch.advice[0]}
                 </div>
               )}
               <div style={{ marginTop: "0.9rem" }}>
@@ -429,6 +518,8 @@ export default function CandidateWorkspacePage() {
           {aiTab === "cv" && (
             <PrimeCVWorkspace
               families={jobFamilies}
+              cvTypes={cvTypes}
+              cvStyles={cvStyles}
               opportunities={opportunities}
               profile={profile}
             />
@@ -476,37 +567,152 @@ export default function CandidateWorkspacePage() {
           )}
 
           {aiTab === "interview" && (
-            <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.85rem", maxWidth: "720px" }}>
-              <h3 style={{ fontWeight: 700 }}>PrimeInterview — Simulation d&apos;entretien</h3>
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.85rem", maxWidth: "780px" }}>
+              <div>
+                <h3 style={{ fontWeight: 700 }}>PrimeInterview — Entretien structuré</h3>
+                <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: "0.25rem" }}>
+                  Questions comportementales (méthode STAR) et techniques adaptées au métier.
+                  Répondez à une question, puis recevez une grille d&apos;évaluation détaillée.
+                </p>
+              </div>
               <input
                 className="input"
                 value={interviewRole}
                 onChange={(e) => setInterviewRole(e.target.value)}
+                placeholder="Poste visé (ex. Community Manager)"
               />
               <button type="button" onClick={runGenerateQuestions} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-                Générer des questions
+                Générer mon entretien
               </button>
+
               {questions.length > 0 && (
                 <>
-                  <div style={{ fontSize: "0.88rem", fontWeight: 600 }}>{questions[0].question}</div>
-                  <textarea
-                    className="textarea"
-                    rows={4}
-                    placeholder="Rédigez votre réponse (méthode STAR)..."
-                    value={answerText}
-                    onChange={(e) => setAnswerText(e.target.value)}
-                  />
-                  <button type="button" onClick={runEvaluateAnswer} className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
-                    Évaluer ma réponse
-                  </button>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                    {questions.map((q, index) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveQuestion(index);
+                          setEvalResult(null);
+                        }}
+                        className="badge"
+                        style={{
+                          cursor: "pointer",
+                          border: `1px solid ${index === activeQuestion ? "var(--primary)" : "var(--border)"}`,
+                          background: index === activeQuestion ? "var(--primary-soft)" : "transparent",
+                        }}
+                      >
+                        {index + 1}. {q.category}
+                      </button>
+                    ))}
+                  </div>
+
+                  {currentQuestion && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+                      <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>{currentQuestion.question}</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.75rem", color: "var(--muted)" }}>
+                        {currentQuestion.competency && <span className="badge">Compétence : {currentQuestion.competency}</span>}
+                        {currentQuestion.star_focus && <span className="badge">STAR : {currentQuestion.star_focus}</span>}
+                        {currentQuestion.target_seconds && <span className="badge">≈ {Math.round(currentQuestion.target_seconds / 60)} min</span>}
+                        {currentQuestion.difficulty && <span className="badge">Difficulté : {currentQuestion.difficulty}</span>}
+                      </div>
+                      <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+                        <strong>Points attendus :</strong> {currentQuestion.expected_points.join(" · ")}
+                      </div>
+                      {currentQuestion.answer_tips && currentQuestion.answer_tips.length > 0 && (
+                        <ul style={{ fontSize: "0.8rem", color: "var(--muted)", paddingLeft: "1.1rem", display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+                          {currentQuestion.answer_tips.map((tip) => (
+                            <li key={tip}>{tip}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <textarea
+                        className="textarea"
+                        rows={5}
+                        placeholder="Rédigez votre réponse (Situation, Tâche, Action, Résultat)..."
+                        value={answerText}
+                        onChange={(e) => setAnswerText(e.target.value)}
+                      />
+                      <button type="button" onClick={runEvaluateAnswer} className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
+                        Évaluer ma réponse
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
+
               {evalResult && (
-                <div style={{ fontSize: "0.86rem", background: "var(--accent-soft)", padding: "0.85rem", borderRadius: "12px" }}>
-                  <div><strong>Note globale :</strong> {String(evalResult.overall_score)}/100</div>
-                  <div style={{ marginTop: "0.3rem" }}>
-                    {(evalResult.feedback as string[] | undefined)?.join(" ")}
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem", background: "var(--accent-soft)", padding: "0.95rem", borderRadius: "12px" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: "1.35rem" }}>{String(evalResult.overall_score)}/100</strong>
+                    <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>{String(evalResult.score_label || "")}</span>
                   </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.5rem" }}>
+                    {Object.entries(evalCriteria).map(([key, value]) => (
+                      <div key={key}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.76rem", color: "var(--muted)" }}>
+                          <span>{criterionLabels[key] || key}</span>
+                          <span>{value}</span>
+                        </div>
+                        <div className="progress-track">
+                          <div className="progress-fill" style={{ width: `${Math.max(0, Math.min(100, Number(value)))}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {Object.keys(evalStar).length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                      {Object.entries(evalStar).map(([key, value]) => (
+                        <span key={key} className="badge" style={{ opacity: value.detected ? 1 : 0.6 }}>
+                          {value.detected ? "✓" : "○"} {value.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {(evalResult.feedback as string[] | undefined)?.length ? (
+                    <div style={{ fontSize: "0.84rem" }}>
+                      {(evalResult.feedback as string[]).map((line) => (
+                        <div key={line}>{line}</div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {evalStrengths.length > 0 && (
+                    <div style={{ fontSize: "0.82rem" }}>
+                      <strong>Points forts</strong>
+                      <ul style={{ paddingLeft: "1.1rem", color: "var(--muted)" }}>
+                        {evalStrengths.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {evalImprovements.length > 0 && (
+                    <div style={{ fontSize: "0.82rem" }}>
+                      <strong>À améliorer</strong>
+                      <ul style={{ paddingLeft: "1.1rem", color: "var(--muted)" }}>
+                        {evalImprovements.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {evalOutline.length > 0 && (
+                    <div style={{ fontSize: "0.82rem" }}>
+                      <strong>Plan de réponse modèle</strong>
+                      <ol style={{ paddingLeft: "1.1rem", color: "var(--muted)" }}>
+                        {evalOutline.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

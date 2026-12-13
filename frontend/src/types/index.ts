@@ -183,10 +183,43 @@ export interface NotificationItem {
 export interface PrimeMatchBreakdown {
   total_score: number;
   verdict: string;
+  score_band?: string;
+  confidence: number;
   weights: { skills: number; experience: number; location: number };
   breakdown: { skills_score: number; experience_score: number; location_score: number };
   matched_skills: string[];
+  related_skills?: Array<{
+    required: string;
+    candidate: string;
+    relation: string;
+    credit: number;
+  }>;
   missing_skills: string[];
+  skill_evidence?: Array<{
+    required: string;
+    candidate: string;
+    match: string;
+    credit: number;
+    importance?: string;
+    weight?: number;
+  }>;
+  strengths?: string[];
+  gaps?: string[];
+  advice?: string[];
+  experience_note?: string;
+  location_note?: string;
+  role_note?: string;
+  contract_note?: string;
+  must_have_skills?: string[];
+  adjacent_roles?: string[];
+  interview_focus?: string[];
+  quick_wins?: Array<{ action: string; impact: string; why: string }>;
+  profile_completion?: number;
+  profile_checklist?: Array<{ label: string; done: boolean; weight: number }>;
+  signals?: {
+    role_alignment?: { score: number; note: string };
+    contract_fit?: { score: number; note: string };
+  };
   note: string;
 }
 
@@ -203,6 +236,28 @@ export interface JobFamilyListResponse {
   families: JobFamilyOption[];
   default: string;
   count: number;
+  cv_types: CVTypeOption[];
+  cv_styles: CVStyleOption[];
+}
+
+export interface CVTypeOption {
+  id: string;
+  label: string;
+  description: string;
+  reason: string;
+  tip: string;
+}
+
+export interface CVStyleOption {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface CVTypeSummary {
+  id: string;
+  label: string;
+  description?: string;
 }
 
 export interface CVEducationItem {
@@ -249,6 +304,9 @@ export interface CVDocument {
   summary: string;
   sections: CVDocumentSection[];
   ats_keywords: string[];
+  cv_type?: CVTypeSummary;
+  cv_style?: CVTypeSummary;
+  recommended_cv_type?: CVTypeSummary;
 }
 
 export interface RewrittenExperience {
@@ -262,6 +320,9 @@ export interface PrimeCVResult {
   target_role: string;
   sector: string;
   seniority: { id: string; label: string };
+  cv_type: CVTypeOption;
+  cv_style: CVStyleOption;
+  recommended_cv_type: CVTypeOption;
   completeness_score: number;
   improved_headline: string;
   extracted_skills: string[];

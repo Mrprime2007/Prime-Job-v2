@@ -13,7 +13,7 @@ from .job_families import JOB_FAMILIES, list_job_families
 from .primeassistant import generate_role_advice
 from .primecareer import recommend_career_paths
 from .primecoverletter import generate_cover_letter
-from .primecv import analyze_and_enhance_cv
+from .primecv import analyze_and_enhance_cv, list_cv_styles, list_cv_types
 from .primeinterview import evaluate_interview_answer, generate_interview_questions
 from .primematch import compute_match_score
 from .primesearch import describe_criteria, execute_prime_search, rank_results, relax_prime_search
@@ -102,6 +102,8 @@ class PrimeCVView(APIView):
         sector = request.data.get("sector", "")
         job_family_id = request.data.get("job_family", "")
         seniority = request.data.get("seniority", "")
+        cv_type = request.data.get("cv_type", "")
+        cv_style = request.data.get("cv_style", "")
         opportunity_slug = request.data.get("opportunity_slug")
 
         profile, contact = _candidate_context(request.user)
@@ -141,6 +143,8 @@ class PrimeCVView(APIView):
             contact=contact,
             education_level=getattr(profile, "education_level", ""),
             years_of_experience=getattr(profile, "years_of_experience", None),
+            cv_type=cv_type,
+            cv_style=cv_style,
         )
         return Response(result)
 
@@ -209,6 +213,8 @@ class JobFamilyListView(APIView):
                 "families": list_job_families(),
                 "default": "generique",
                 "count": len(JOB_FAMILIES),
+                "cv_types": list_cv_types(),
+                "cv_styles": list_cv_styles(),
             }
         )
 

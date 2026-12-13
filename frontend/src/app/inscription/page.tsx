@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { SignupCelebration } from "@/components/SignupCelebration";
 import { UserRole } from "@/types";
 
 export default function RegisterPage() {
@@ -22,6 +23,7 @@ export default function RegisterPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [celebrate, setCelebrate] = useState<{ name: string; role: UserRole; href: string } | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -29,9 +31,13 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const user = await register({ ...form, role });
-      if (user.role === "RECRUTEUR") router.push("/espace/recruteur");
-      else if (user.role === "PRESTATAIRE") router.push("/espace/prestataire");
-      else router.push("/espace/candidat");
+      const href =
+        user.role === "RECRUTEUR"
+          ? "/espace/recruteur"
+          : user.role === "PRESTATAIRE"
+            ? "/espace/prestataire"
+            : "/espace/candidat";
+      setCelebrate({ name: form.first_name, role: user.role as UserRole, href });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur lors de l'inscription.");
     } finally {
@@ -176,6 +182,18 @@ export default function RegisterPage() {
           </Link>
         </p>
       </div>
+
+      {celebrate && (
+        <SignupCelebration
+          firstName={celebrate.name}
+          role={celebrate.role}
+          onDone={() => {
+            const href = celebrate.href;
+            setCelebrate(null);
+            router.push(href);
+          }}
+        />
+      )}
     </div>
   );
 }
