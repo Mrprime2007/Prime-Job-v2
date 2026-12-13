@@ -15,7 +15,7 @@ Plateforme web intelligente dédiée à l'**emploi**, aux **stages** et aux **se
   - `PrimeCareer` : analyse des écarts de compétences et pistes d'orientation
   - `PrimeInterview` : entretien structuré (questions comportementales STAR + techniques par métier) et grille d'évaluation détaillée (clarté, structure, impact, pertinence, appropriation)
   - `PrimeSearch` : compréhension de requêtes en langage naturel (FR/EN), expressions entre guillemets, exclusions (`-mot`, `NOT`, `sauf`), salaire minimum (`300k`, `250 000 FCFA`), classement par pertinence et élargissement transparent des critères
-  - `PrimeAssistant` : assistant conversationnel local couvrant emploi, CV, entretiens, développement personnel, marketing et management (socle de connaissances de 27 thèmes)
+  - `PrimeAssistant` : assistant conversationnel local couvrant emploi, CV, entretiens, développement personnel, marketing, management, contrats (CDI/CDD) et LinkedIn (socle de connaissances de 29 thèmes)
 
 ## Améliorations apportées par rapport au cahier des charges initial
 

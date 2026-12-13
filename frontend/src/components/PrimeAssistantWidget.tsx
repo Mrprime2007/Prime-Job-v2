@@ -18,20 +18,24 @@ const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
     "Comment postuler à une offre ?",
     "Comment créer mon compte ?",
     "Je cherche un stage en informatique à Douala",
+    "Comment optimiser mon profil LinkedIn ?",
   ],
   CANDIDAT: [
     "Comment améliorer mon score PrimeMatch ?",
     "Comment améliorer mon CV ?",
     "Quel métier me convient ?",
+    "Comment optimiser mon profil LinkedIn ?",
   ],
   RECRUTEUR: [
     "Comment attirer plus de bons candidats ?",
     "Comment utiliser PrimeMatch pour trier ?",
     "Comment publier une offre ?",
+    "Comment recruter efficacement sur LinkedIn ?",
   ],
   PRESTATAIRE: [
     "Comment fixer mes tarifs en FCFA ?",
     "Comment décrocher plus de demandes ?",
+    "Comment développer ma visibilité sur LinkedIn ?",
   ],
   ADMIN: [
     "Quelles priorités de modération traiter ?",

@@ -118,19 +118,20 @@ _INTENTS: list[tuple[str, tuple[str, ...]]] = [
     ("provider", ("prestataire", "prestation", "mes services", "devis", "demande de service", "freelanc")),
     ("recruiter", ("recrut", "publier", "candidats", "trier", "mon entreprise", "attirer")),
     ("admin", ("admin", "signalement", "moder", "verif", "gerer la plateforme")),
-    ("search", ("cherche", "trouver", "offre", "emploi", "stage", "job", "opportunit", "primesearch", "travail")),
     ("coaching", (
         "objectif", "habitude", "routine", "prioris", "eisenhower", "pareto", "procrastin",
-        "concentration", "focus", "productivite", "motivation", "confiance en moi",
+        "concentration", "focus", "productivite", "motiv", "confiance en moi",
         "stress", "anxiete", "epuisement", "burn out", "apprendre", "apprentissage",
         "communication", "storytelling", "negoci", "personal branding", "marque personnelle",
-        "marketing", "4p", "positionnement", "proposition de valeur", "reseaux sociaux",
+        "linkedin", "linkedln", "reseau professionnel",
+        "marketing", "4p", "aida", "swot", "pestel", "positionnement", "proposition de valeur", "reseaux sociaux",
         "vendre", "vente", "prospection", "objection", "pricing", "fidelis",
         "management", "manager", "leadership", "equipe", "deleguer", "feedback",
         "entretien annuel", "recrutement", "gestion de projet", "jalon", "risque",
         "decision", "conflit", "changement", "budget", "epargne", "tresorerie",
         "developpement personnel", "livre", "covey", "kahneman", "dweck", "newport",
     )),
+    ("search", ("cherche", "trouver", "offre", "emploi", "stage", "job", "opportunit", "primesearch")),
     ("help", ("qui es", "que fais", "que peux", "comment ca marche", "fonctionnalit", "c est quoi", "aide", "aider", "besoin d aide")),
 ]
 

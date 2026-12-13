@@ -308,6 +308,44 @@ def test_primeassistant_role_advice_and_geolocation(api_client, demo_actors):
 
 
 @pytest.mark.django_db
+def test_primeassistant_answers_free_knowledge_questions(api_client, demo_actors):
+    """L'assistant répond aux questions libres (LinkedIn, motivation, contrats, marketing, conflit)."""
+    api_client.force_authenticate(user=demo_actors["candidate"])
+
+    linkedin = api_client.post(
+        "/api/v1/ai/assistant/", {"question": "Connais-tu LinkedIn ?"}, format="json"
+    )
+    assert linkedin.status_code == status.HTTP_200_OK
+    assert "LinkedIn" in linkedin.data["answer"]
+
+    motivation = api_client.post(
+        "/api/v1/ai/assistant/",
+        {"question": "Conseils pour rester motivé dans ma recherche"},
+        format="json",
+    )
+    assert motivation.status_code == status.HTTP_200_OK
+    assert "motivation" in motivation.data["answer"].lower()
+
+    contrats = api_client.post(
+        "/api/v1/ai/assistant/", {"question": "Quelle différence entre CDD et CDI ?"}, format="json"
+    )
+    assert contrats.status_code == status.HTTP_200_OK
+    assert "CDI" in contrats.data["answer"]
+
+    conflit = api_client.post(
+        "/api/v1/ai/assistant/", {"question": "Comment gérer un conflit dans mon équipe ?"}, format="json"
+    )
+    assert conflit.status_code == status.HTTP_200_OK
+    assert "problème" in conflit.data["answer"].lower()
+
+    marketing = api_client.post(
+        "/api/v1/ai/assistant/", {"question": "C'est quoi la méthode AIDA ?"}, format="json"
+    )
+    assert marketing.status_code == status.HTTP_200_OK
+    assert "AIDA" in marketing.data["answer"]
+
+
+@pytest.mark.django_db
 def test_candidate_can_toggle_saved_opportunity(api_client, demo_actors):
     """Régression : un candidat doit pouvoir sauvegarder une offre publiée qu'il n'a pas créée."""
     api_client.force_authenticate(user=demo_actors["candidate"])

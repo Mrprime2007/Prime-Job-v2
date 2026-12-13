@@ -109,7 +109,7 @@ KNOWLEDGE_TOPICS: list[dict] = [
     {
         "id": "motivation",
         "keywords": (
-            "motivation", "motiver", "confiance en moi", "confiance", "decourage",
+            "motiv", "confiance en moi", "confiance", "decourage",
             "doute", "peur", "imposteur", "abandonner", "perseverance",
         ),
         "answer": (
@@ -208,6 +208,34 @@ KNOWLEDGE_TOPICS: list[dict] = [
         "sources": ["Getting to Yes (Fisher & Ury)", "Never Split the Difference (C. Voss)"],
     },
     {
+        "id": "linkedin",
+        "keywords": (
+            "linkedin", "linkedln", "linked in", "profil linkedin", "reseau professionnel",
+            "reseau pro", "titre linkedin", "publier sur linkedin",
+        ),
+        "answer": (
+            "LinkedIn est le réseau professionnel de référence pour être trouvé par les recruteurs et les "
+            "clients. Un profil qui convertit tient en cinq blocs : une photo nette, un titre avec le poste "
+            "visé et 3 compétences clés, une section « À propos » qui dit à qui vous aidez et avec quel "
+            "résultat, des expériences orientées réalisations chiffrées, puis des compétences validées. "
+            "Ensuite, cherchez les offres avec des mots-clés métier, activez les alertes, et contactez les "
+            "recruteurs avec un message court et personnalisé."
+        ),
+        "tips": [
+            "Titre efficace : « Développeur Python / Django | Applications web et API » plutôt que « À la recherche d'opportunités ».",
+            "Racontez 2 à 3 réalisations mesurables par expérience (ex. « réduction du temps de traitement de 30 % »).",
+            "Publiez 1 à 2 fois par semaine un conseil ou un retour d'expérience utile à votre métier, puis commentez les publications de votre secteur.",
+            "Pour une candidature : message de 3 lignes (pourquoi cette entreprise, la valeur que vous apportez, une question simple).",
+            "Soignez la section « Open to work » et les mots-clés : les recruteurs filtrent par compétences et par ville.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "Copiez votre meilleur titre et vos réalisations dans votre profil Prime Job pour rester cohérent entre les deux plateformes.",
+            "RECRUTEUR": "Publiez vos offres avec un titre clair, 4 à 6 compétences et une fourchette salariale : les candidats qualifiés postulent davantage.",
+            "PRESTATAIRE": "Utilisez LinkedIn comme vitrine : études de cas courtes, avant/après et recommandations clients valent mieux qu'une liste de services.",
+        },
+        "sources": ["LinkedIn — bonnes pratiques de profil", "Personal branding"],
+    },
+    {
         "id": "personal_branding",
         "keywords": (
             "personal branding", "marque personnelle", "linkedin", "reseau",
@@ -250,7 +278,7 @@ KNOWLEDGE_TOPICS: list[dict] = [
     {
         "id": "positionnement",
         "keywords": (
-            "positionnement", "proposition de valeur", "valeur ajoutee", "difference",
+            "positionnement", "proposition de valeur", "valeur ajoutee", "difference de positionnement",
             "concurrence", "niche", "jobs to be done", "client ideal",
         ),
         "answer": (
@@ -269,7 +297,7 @@ KNOWLEDGE_TOPICS: list[dict] = [
         "id": "contenu",
         "keywords": (
             "contenu", "reseaux sociaux", "instagram", "facebook", "tiktok",
-            "publication", "community", "audience", "copywriting", "aida",
+            "publication", "community", "audience", "copywriting", "aida", "methode aida",
         ),
         "answer": (
             "Un contenu efficace attire (accroche), intéresse (valeur), convainc (preuve) et invite à agir "
@@ -415,6 +443,32 @@ KNOWLEDGE_TOPICS: list[dict] = [
         "sources": ["Work Rules! (L. Bock)", "Entretien structuré"],
     },
     {
+        "id": "contrats",
+        "keywords": (
+            "cdd", "cdi", "contrat de travail", "contrat", "periode d essai", "essai",
+            "interim", "temps plein", "temps partiel", "alternance", "professionnalisation",
+        ),
+        "answer": (
+            "Le CDI est la forme stable : durée indéterminée, fin encadrée par la loi et préavis selon "
+            "l'ancienneté. Le CDD répond à un besoin temporaire : il doit être écrit, justifié et comporte "
+            "une date de fin (ou une durée minimale) ; il peut être renouvelé dans les limites prévues. "
+            "Le stage est un contrat de formation avec une gratification éventuelle, l'alternance combine "
+            "école et entreprise, et le freelancing est une prestation de service indépendante. Vérifiez "
+            "toujours la période d'essai, la rémunération, les horaires et la clause de fin avant de signer."
+        ),
+        "tips": [
+            "Lisez la période d'essai et le préavis : ce sont les clauses qui coûtent le plus cher en cas d'erreur.",
+            "Un CDD doit préciser le motif du recours et sa date de fin : refusez un CDD flou.",
+            "Comparez le salaire brut, les avantages et les frais de déplacement, pas seulement le net annoncé.",
+            "Conservez toujours une copie signée du contrat et des avenants.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "En entretien, demandez le type de contrat, la durée, la période d'essai et les perspectives : cela montre votre sérieux.",
+            "RECRUTEUR": "Indiquez clairement le type de contrat sur l'offre : vous réduisez les candidatures hors sujet et les négociations tardives.",
+        },
+        "sources": ["Code du travail — contrats", "Droit du travail camerounais"],
+    },
+    {
         "id": "projet",
         "keywords": (
             "projet", "gestion de projet", "planning", "jalon", "risque",
@@ -522,7 +576,10 @@ def match_knowledge(question: str, role: str = "") -> dict | None:
         score = 0
         for keyword in topic["keywords"]:
             if _has(q, keyword):
-                score += 2 if " " in keyword else 1
+                if " " in keyword or len(keyword) >= 7:
+                    score += 2
+                else:
+                    score += 1
         if score > best_score:
             best_score = score
             best_topic = topic
