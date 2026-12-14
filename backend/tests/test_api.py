@@ -681,6 +681,9 @@ def test_primesearch_display_labels_and_ranking(api_client, demo_actors):
         format="json",
     )
     assert res.status_code == status.HTTP_200_OK
+    # Le guide reste présent même si le LLM est momentanément indisponible.
+    assert res.data["ai_guidance"]
+    assert res.data["ai_guidance"].get("summary")
 
     chips = res.data["criteria_display"]
     labels = {chip["key"]: chip for chip in chips}

@@ -314,6 +314,20 @@ class PrimeSearchView(APIView):
         ai_guidance = explain_prime_search(
             query, criteria_display, len(results), notice, relaxed, removed if relaxed else []
         )
+        if not ai_guidance:
+            # Le guide reste affiché même si le LLM est momentanément indisponible.
+            ai_guidance = {
+                "summary": (
+                    "Critères analysés."
+                    if criteria_display
+                    else "Voici les opportunités les plus récentes correspondant à votre recherche."
+                ),
+                "tip": (
+                    "Précisez une ville, un métier ou un type de contrat pour affiner les résultats."
+                    if len(results) > 0
+                    else "Élargissez votre recherche ou créez une alerte pour être informé des nouvelles offres."
+                ),
+            }
 
         payload = {
             "query": query,
