@@ -26,10 +26,38 @@ def _has(question: str, keyword: str) -> bool:
 
 KNOWLEDGE_TOPICS: list[dict] = [
     {
+        "id": "developpement_personnel",
+        "keywords": (
+            "developpement personnel", "se developper", "croissance personnelle",
+            "connaissance de soi", "mieux etre", "epanouissement", "amelioration personnelle",
+            "travail sur soi", "prendre soin de moi", "qualite de vie",
+        ),
+        "answer": (
+            "Le développement personnel, c'est progresser sur quatre axes : se connaître (valeurs, forces, "
+            "limites), agir (habitudes, objectifs, discipline), apprendre (compétences, lecture, retour "
+            "d'expérience) et relationner (communication, limites, confiance). On avance par petits pas "
+            "mesurables, pas par une transformation spectaculaire. Choisissez un seul axe, une action de "
+            "10 minutes par jour, et mesurez chaque semaine."
+        ),
+        "tips": [
+            "Commencez par un bilan honnête : 3 forces, 2 limites, 1 compétence à renforcer ce mois-ci.",
+            "Reliez chaque objectif personnel à un bénéfice concret pour votre travail ou vos relations.",
+            "Tenez un journal de 5 lignes le soir : ce qui a marché, ce qui a bloqué, la prochaine action.",
+            "Alternez effort et récupération : le repos fait partie de la progression.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "Reliez votre développement personnel à votre projet professionnel : confiance, prise de parole et compétences se voient en entretien.",
+            "RECRUTEUR": "Un manager qui progresse sur l'écoute et le feedback améliore directement la performance de son équipe.",
+            "PRESTATAIRE": "Travaillez votre discipline commerciale : prospection régulière, suivi des demandes et amélioration continue.",
+        },
+        "sources": ["Les 7 habitudes (S. Covey)", "Mindset (C. Dweck)", "Atomic Habits (J. Clear)"],
+    },
+    {
         "id": "objectifs",
         "keywords": (
             "objectif", "objectifs", "but", "smart", "okr", "plan d action",
-            "planifier", "planification", "vision", "woop",
+            "planifier", "planification", "vision", "vision de vie", "ikigai",
+            "sens de la vie", "mission de vie", "woop",
         ),
         "answer": (
             "Un bon objectif est spécifique, mesurable, atteignable, pertinent et daté (méthode SMART). "
@@ -73,7 +101,8 @@ KNOWLEDGE_TOPICS: list[dict] = [
     {
         "id": "priorisation",
         "keywords": (
-            "prioriser", "priorite", "priorites", "gestion du temps", "organisation",
+            "prioriser", "priorite", "priorites", "gestion du temps", "gerer mon temps",
+            "mon temps", "temps", "organisation",
             "eisenhower", "pareto", "80 20", "planning", "agenda", "too much",
         ),
         "answer": (
@@ -91,7 +120,7 @@ KNOWLEDGE_TOPICS: list[dict] = [
     {
         "id": "focus",
         "keywords": (
-            "concentration", "focus", "distraction", "deep work", "efficacite",
+            "concentr", "se concentrer", "focus", "distraction", "deep work", "efficacite",
             "productivite", "multitache", "notifications",
         ),
         "answer": (
@@ -130,6 +159,74 @@ KNOWLEDGE_TOPICS: list[dict] = [
         "sources": ["Mindset (C. Dweck)", "Les 7 habitudes (S. Covey)"],
     },
     {
+        "id": "estime",
+        "keywords": (
+            "estime de soi", "estime", "confiance en soi", "valeur de soi",
+            "auto critique", "autocritique", "croire en moi", "affirmation de soi",
+            "assertivite", "dire non", "poser mes limites", "limites",
+        ),
+        "answer": (
+            "L'estime de soi se construit par des preuves, pas par des affirmations. Agissez sur trois "
+            "leviers : les petits engagements tenus (vous prouver que vous êtes fiable), le dialogue "
+            "intérieur (parlez-vous comme à un ami) et les limites (dire non sans vous justifier 10 minutes). "
+            "L'assertivité, c'est exprimer un besoin avec respect : « je constate…, j'ai besoin de…, je "
+            "propose… »."
+        ),
+        "tips": [
+            "Notez chaque soir une action dont vous êtes fier : la confiance se nourrit de faits.",
+            "Pour dire non : « Je ne peux pas m'engager cette semaine, je peux t'aider à partir de lundi. »",
+            "Remplacez « je suis nul » par « je ne sais pas encore, voici comment j'apprends ».",
+            "Arrêtez de vous comparer aux profils en ligne : comparez-vous à vous-même il y a 3 mois.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "Une candidature refusée ne dit rien de votre valeur : elle dit quelque chose d'un besoin précis à un moment précis.",
+            "RECRUTEUR": "Reconnaître un travail bien fait coûte 30 secondes et construit la confiance de toute une équipe.",
+        },
+        "sources": ["L'estime de soi (C. André)", "Assertivité"],
+    },
+    {
+        "id": "zone_confort",
+        "keywords": (
+            "zone de confort", "sortir de ma zone", "sortir de sa zone", "echec", "echouer",
+            "erreur", "surmonter un echec", "courage", "risque", "peur de rater",
+        ),
+        "answer": (
+            "La zone de confort s'élargit par petites expositions répétées : prenez une action légèrement "
+            "inconfortable, observez ce qui se passe et recommencez. L'échec n'est pas un verdict, c'est une "
+            "donnée : notez ce qui a été appris et ajustez. Le courage n'est pas l'absence de peur, c'est "
+            "avancer avec elle."
+        ),
+        "tips": [
+            "Choisissez une « peur à faible risque » par semaine : poser une question, publier un post, demander un retour.",
+            "Après un échec, écrivez 3 apprentissages et 1 action corrigée : c'est le seul usage utile de l'erreur.",
+            "Fixez un objectif d'essais plutôt qu'un objectif de réussite : 10 tentatives valent mieux qu'1 perfection.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "Postulez à une offre légèrement au-dessus de votre niveau : c'est en essayant que le niveau monte.",
+            "PRESTATAIRE": "Proposez un nouveau service à 3 clients existants avant de le mettre en avant publiquement.",
+        },
+        "sources": ["Mindset (C. Dweck)", "Antifragile (N. Taleb)"],
+    },
+    {
+        "id": "gratitude",
+        "keywords": (
+            "rester positif", "pensee positive", "optimisme", "gratitude", "journal",
+            "recadrage", "voir le bon cote", "mental",
+        ),
+        "answer": (
+            "La positivité utile n'est pas ignorer le problème : c'est le recadrer sans le nier. Trois "
+            "pratiques simples : noter 3 choses qui vont bien (gratitude), chercher ce que vous contrôlez "
+            "dans une situation difficile, et transformer une plainte en demande concrète. Évitez la "
+            "positivité toxique : accueillir une émotion négative est déjà une compétence."
+        ),
+        "tips": [
+            "Chaque soir, notez 3 réussites ou mercis de la journée, même minuscules.",
+            "Face à un problème, écrivez deux colonnes : « ce que je subis » / « ce que je peux faire ».",
+            "Remplacez « c'est nul » par « qu'est-ce qui manque, et quelle est la première étape ? ».",
+        ],
+        "sources": ["Les 7 habitudes (S. Covey)", "Psychologie positive"],
+    },
+    {
         "id": "stress",
         "keywords": (
             "stress", "anxiete", "angoisse", "burn out", "burnout", "epuise",
@@ -147,6 +244,52 @@ KNOWLEDGE_TOPICS: list[dict] = [
             "Planifiez de vraies pauses : 5 minutes toutes les 60 à 90 minutes.",
         ],
         "sources": ["Gestion du stress", "Hygiène de vie"],
+    },
+    {
+        "id": "emotions",
+        "keywords": (
+            "emotion", "emotions", "intelligence emotionnelle", "gerer mes emotions",
+            "frustration", "tristesse", "reactivite", "impulsivite", "garder mon calme",
+            "sang froid", "colere",
+        ),
+        "answer": (
+            "Une émotion est une information, pas un ordre. Nommez-la (« je suis frustré »), repérez ce "
+            "qu'elle signale (besoin non satisfait, limite franchie), marquez une pause de 6 secondes, puis "
+            "choisissez une réponse. L'intelligence émotionnelle, c'est percevoir, comprendre, réguler et "
+            "utiliser l'émotion au service de l'action — pas la supprimer."
+        ),
+        "tips": [
+            "Respiration 4-6 avant de répondre : inspirez 4 secondes, expirez 6 secondes.",
+            "Séparez le fait (« il n'a pas répondu ») de l'interprétation (« il me méprise »).",
+            "Exprimez un besoin plutôt qu'un reproche : « j'ai besoin d'un délai clair » plutôt que « tu es désorganisé ».",
+            "Notez vos déclencheurs pendant une semaine : les schémas deviennent prévisibles, donc gérables.",
+        ],
+        "role_tips": {
+            "RECRUTEUR": "En entretien, accueillez l'émotion du candidat puis ramenez calmement sur les faits : vous obtiendrez des réponses plus justes.",
+            "CANDIDAT": "En cas de stress avant un entretien, respirez lentement 2 minutes et relisez 3 réalisations concrètes.",
+        },
+        "sources": ["Intelligence émotionnelle (D. Goleman)", "Communication non violente (M. Rosenberg)"],
+    },
+    {
+        "id": "recuperation",
+        "keywords": (
+            "mediter", "meditation", "pleine conscience", "respiration", "dormir",
+            "sommeil", "repos", "relaxation", "fatigue", "sport", "marche",
+        ),
+        "answer": (
+            "La récupération fait partie de la performance : sans elle, la concentration, l'humeur et la "
+            "mémoire baissent. Pour débuter la méditation, asseyez-vous 5 minutes, concentrez-vous sur la "
+            "respiration et ramenez doucement l'attention quand elle part — c'est tout. Pour le sommeil, "
+            "gardez des horaires réguliers, coupez les écrans 30 à 60 minutes avant et exposez-vous à la "
+            "lumière le matin."
+        ),
+        "tips": [
+            "Méditation express : 3 minutes, dos droit, respiration lente, sans chercher à « vider » votre tête.",
+            "Marche de 15 minutes après le déjeuner : effet immédiat sur l'énergie et la clarté mentale.",
+            "Pas d'écran ni de caféine dans l'heure qui précède le coucher.",
+            "La fatigue chronique n'est pas un manque de volonté : si elle dure, consultez un professionnel de santé.",
+        ],
+        "sources": ["Pleine conscience (J. Kabat-Zinn)", "Hygiène du sommeil"],
     },
     {
         "id": "apprentissage",
@@ -167,6 +310,31 @@ KNOWLEDGE_TOPICS: list[dict] = [
         "sources": ["Pratique délibérée (K. Ericsson)", "Make It Stick"],
     },
     {
+        "id": "livres",
+        "keywords": (
+            "livre", "livres", "lire", "lecture", "quels livres", "bibliographie",
+            "developpement personnel livre",
+        ),
+        "answer": (
+            "Quelques lectures solides pour progresser, à choisir selon votre besoin : « Atomic Habits » "
+            "(J. Clear) pour les habitudes, « Deep Work » (C. Newport) pour la concentration, « Mindset » "
+            "(C. Dweck) pour l'état d'esprit, « Les 7 habitudes » (S. Covey) pour la vision et les "
+            "priorités, « Comment se faire des amis » (D. Carnegie) pour les relations, « Getting to Yes » "
+            "(Fisher & Ury) pour la négociation, et « The Lean Startup » (E. Ries) pour entreprendre. Lisez "
+            "un livre à la fois et appliquez une seule idée avant de passer au suivant."
+        ),
+        "tips": [
+            "Choisissez le livre qui répond à un problème actuel, pas celui qui fait le plus « sérieux ».",
+            "Prenez 5 notes maximum par chapitre et transformez-en une en action cette semaine.",
+            "Alternez un livre de fond et un livre pratique pour ne pas accumuler sans appliquer.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "« So Good They Can't Ignore You » (C. Newport) aide à choisir une compétence rare plutôt qu'à courir après une passion vague.",
+            "PRESTATAIRE": "« The Lean Startup » et « Built to Last » donnent des repères pour tester une offre sans tout risquer.",
+        },
+        "sources": ["Atomic Habits", "Deep Work", "Mindset", "Les 7 habitudes", "Getting to Yes"],
+    },
+    {
         "id": "communication",
         "keywords": (
             "communication", "parler", "presentation", "pitch", "storytelling",
@@ -183,6 +351,30 @@ KNOWLEDGE_TOPICS: list[dict] = [
             "Terminez toujours par une question ou une action claire.",
         ],
         "sources": ["Structuration STAR", "Écoute active"],
+    },
+    {
+        "id": "oral",
+        "keywords": (
+            "parler en public", "prise de parole", "l oral", "a l oral", "presentation",
+            "trac", "pitch", "oser parler", "confiant a l oral", "prendre la parole",
+        ),
+        "answer": (
+            "Parler en public se prépare comme un entretien : une idée principale, une structure en 3 "
+            "points, un exemple concret et une conclusion actionnable. Répétez à voix haute 2 à 3 fois, "
+            "ralentissez, respirez par le ventre et regardez 3 personnes dans la salle. Le trac baisse avec "
+            "la répétition et l'exposition progressive, pas avec l'évitement."
+        ),
+        "tips": [
+            "Écrivez votre première phrase et votre dernière phrase : le reste suivra plus facilement.",
+            "Une diapositive = une idée ; remplacez le texte par un chiffre ou un schéma.",
+            "Avant de commencer, expirez lentement plus longtemps que vous n'inspirez.",
+            "Filmez-vous 60 secondes : vous corrigerez plus vite que 10 conseils.",
+        ],
+        "role_tips": {
+            "CANDIDAT": "Entraînez-vous à raconter 3 réalisations en 90 secondes chacune avec PrimeInterview.",
+            "PRESTATAIRE": "Préparez un pitch de 30 secondes : problème du client, solution, preuve, prochaine étape.",
+        },
+        "sources": ["TED Talks — prise de parole", "Structuration STAR"],
     },
     {
         "id": "negociation",
