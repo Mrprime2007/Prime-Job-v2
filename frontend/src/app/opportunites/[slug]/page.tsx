@@ -282,6 +282,31 @@ export default function OpportunityDetailPage() {
               <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", margin: "0.4rem 0 0.85rem" }}>
                 {match.verdict}
               </p>
+              {match.ai_coach && (
+                <div
+                  style={{
+                    background: "var(--surface-muted)",
+                    borderRadius: "12px",
+                    padding: "0.75rem",
+                    marginBottom: "0.85rem",
+                    fontSize: "0.84rem",
+                  }}
+                >
+                  <strong style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                    <Sparkles size={14} /> Conseil Gemini
+                  </strong>
+                  {match.ai_coach.message && (
+                    <p style={{ margin: "0.4rem 0 0" }}>{match.ai_coach.message}</p>
+                  )}
+                  {match.ai_coach.priorities && match.ai_coach.priorities.length > 0 && (
+                    <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem", display: "grid", gap: "0.25rem" }}>
+                      {match.ai_coach.priorities.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem", fontSize: "0.84rem" }}>
                 <div>
                   Compétences ({match.weights.skills}%) : {match.breakdown.skills_score}%

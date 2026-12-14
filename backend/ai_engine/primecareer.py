@@ -1,6 +1,7 @@
 from collections import Counter
 
 from opportunities.models import Opportunity
+from .llm_adapter import try_llm_json
 from .primematch import normalize_token
 
 CAREER_TRACKS = [
@@ -43,6 +44,36 @@ CAREER_TRACKS = [
 ]
 
 
+def _career_ai_coach(
+    candidate_skills: list[str], goal: str, tracks: list[dict], priority_skills: list[str]
+) -> dict | None:
+    """Enrichissement Gemini optionnel : conseil et plan d'action personnalisés."""
+    tracks_text = "\n".join(
+        f"- {t['title']} ({t['affinity_percent']} % affinité) : à développer {', '.join(t['skills_to_develop'][:4]) or 'rien'}"
+        for t in tracks[:3]
+    )
+    llm = try_llm_json(
+        "Tu es PrimeCareer, coach d'orientation sur Prime Job (plateforme emploi/stages/services au Cameroun et en Afrique). "
+        "Retourne uniquement un JSON avec les clés message (string) et action_plan (liste de 3 à 5 conseils courts). "
+        "Réponds en français, de façon concrète et bienveillante. Ne invente aucune information sur la personne : "
+        "appuie-toi uniquement sur ses compétences, son objectif et les pistes proposées.",
+        f"Compétences actuelles : {', '.join(candidate_skills) or 'aucune'}. "
+        f"Objectif déclaré : {goal or 'non précisé'}. "
+        f"Compétences demandées par le marché : {', '.join(priority_skills) or 'non détectées'}.\n"
+        f"Pistes calculées :\n{tracks_text}",
+    )
+    if not llm:
+        return None
+    message = str(llm.get("message", "")).strip()
+    raw_plan = llm.get("action_plan")
+    plan = []
+    if isinstance(raw_plan, list):
+        plan = [str(item).strip() for item in raw_plan if str(item).strip()][:5]
+    if not message and not plan:
+        return None
+    return {"message": message, "action_plan": plan}
+
+
 def recommend_career_paths(candidate_profile, goal: str = "") -> dict:
     """PrimeCareer : analyse le profil et les offres du marché pour proposer des parcours d'évolution."""
     cand_skills = [s.name for s in candidate_profile.skills.all()]
@@ -79,10 +110,14 @@ def recommend_career_paths(candidate_profile, goal: str = "") -> dict:
 
     recommended_tracks.sort(key=lambda t: t["affinity_percent"], reverse=True)
 
-    return {
+    result = {
         "current_skills": cand_skills,
         "years_of_experience": candidate_profile.years_of_experience,
         "top_market_skills": top_market_skills,
         "priority_skills_to_learn": missing_high_demand,
         "recommended_tracks": recommended_tracks,
     }
+    ai_coach = _career_ai_coach(cand_skills, goal, recommended_tracks, missing_high_demand)
+    if ai_coach:
+        result["ai_coach"] = ai_coach
+    return result

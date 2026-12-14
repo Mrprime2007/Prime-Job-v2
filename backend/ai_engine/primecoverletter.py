@@ -22,6 +22,7 @@ from datetime import date
 from typing import Any
 
 from .job_families import detect_job_family, family_id_for, get_job_family
+from .llm_adapter import try_llm_json
 from .primematch import normalize_token
 
 MONTHS_FR = [
@@ -88,6 +89,48 @@ def _extract_company(opportunity, company_name: str, company_sector: str, compan
         "country": _clean(getattr(company, "country", "")),
         "description": _clean(company_description) or _clean(getattr(company, "description", "")),
     }
+
+
+def _llm_polish_paragraphs(
+    *,
+    language: str,
+    role: str,
+    company: dict,
+    skills: list[str],
+    matched: list[str],
+    years: int,
+    headline: str,
+    bio: str,
+    motivation: str,
+    availability: str,
+    paragraphs: list[str],
+) -> list[str] | None:
+    """Affinage Gemini optionnel du corps de lettre, sans inventer de faits."""
+    llm = try_llm_json(
+        "Tu es PrimeLettre sur Prime Job (plateforme emploi/stages/services au Cameroun et en Afrique). "
+        "Réécris le corps d'une lettre de motivation déjà structuré. "
+        "Conserve exclusivement les faits fournis : n'ajoute ni diplôme, ni expérience, ni résultat, ni information sur l'entreprise. "
+        "Garde la même langue que la lettre, un ton sobre et professionnel, et exactement le même nombre de paragraphes (3 à 5). "
+        "Retourne uniquement un JSON avec la clé paragraphs (liste de strings).",
+        f"Langue : {language}. Poste visé : {role}. Entreprise : {company.get('name', '')} "
+        f"({company.get('sector', '')}, {company.get('city', '')}). "
+        f"Profil : {headline}. Années d'expérience : {years}. "
+        f"Compétences : {', '.join(skills) or 'aucune'}. "
+        f"Compétences de l'offre déjà couvertes : {', '.join(matched) or 'aucune'}. "
+        f"Bio : {bio}. Motivation déclarée : {motivation}. Disponibilité : {availability}.\n"
+        f"Paragraphes initiaux :\n" + "\n\n".join(paragraphs),
+    )
+    if not llm:
+        return None
+    raw = llm.get("paragraphs")
+    if not isinstance(raw, list):
+        return None
+    polished = [str(item).strip() for item in raw if str(item).strip()]
+    if not (3 <= len(polished) <= 5) or len(polished) != len(paragraphs):
+        return None
+    if sum(len(p.split()) for p in polished) > 360:
+        return None
+    return polished
 
 
 def generate_cover_letter(
@@ -236,6 +279,24 @@ def generate_cover_letter(
             "signature": "Signature",
         }
 
+    ai_polished = False
+    polished = _llm_polish_paragraphs(
+        language=language,
+        role=role,
+        company=company,
+        skills=highlighted,
+        matched=matched,
+        years=years_of_experience,
+        headline=headline,
+        bio=bio,
+        motivation=motivation,
+        availability=availability,
+        paragraphs=paragraphs,
+    )
+    if polished:
+        paragraphs = polished
+        ai_polished = True
+
     sender_lines = [candidate_name]
     if headline:
         sender_lines.append(_clean(headline))
@@ -336,6 +397,7 @@ def generate_cover_letter(
         "word_count": len(full_text.split()),
         "tips": tips,
         "warnings": warnings,
+        "ai_polished": ai_polished,
     }
 
 

@@ -206,6 +206,7 @@ export interface PrimeMatchBreakdown {
   strengths?: string[];
   gaps?: string[];
   advice?: string[];
+  ai_coach?: { message: string; priorities?: string[] };
   experience_note?: string;
   location_note?: string;
   role_note?: string;
@@ -374,6 +375,7 @@ export interface CoverLetterResult {
   word_count: number;
   tips: string[];
   warnings: string[];
+  ai_polished?: boolean;
 }
 
 export interface PaginatedResponse<T> {
@@ -400,6 +402,7 @@ export interface PrimeSearchResponse {
   relaxed: boolean;
   removed_criteria: string[];
   notice: string | null;
+  ai_guidance?: { summary?: string; tip?: string };
 }
 
 export interface ChatMessage {

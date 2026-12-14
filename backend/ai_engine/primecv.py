@@ -785,19 +785,59 @@ def analyze_and_enhance_cv(
                 f"({getattr(target_opportunity, 'description', '')[:500]})"
             ),
         )
-        if isinstance(llm_res, dict) and llm_res.get("improved_headline"):
-            for key in (
-                "completeness_score",
-                "extracted_skills",
-                "improved_headline",
-                "rewritten_experiences",
-                "tailoring_tips",
-                "recommendations",
-            ):
-                if key in llm_res:
-                    if key == "improved_headline":
-                        cv_document["headline"] = llm_res[key]
-                    llm_overrides[key] = llm_res[key]
+        if (
+            isinstance(llm_res, dict)
+            and isinstance(llm_res.get("improved_headline"), str)
+            and llm_res["improved_headline"].strip()
+        ):
+            headline_value = llm_res["improved_headline"].strip()
+            cv_document["headline"] = headline_value
+            llm_overrides["improved_headline"] = headline_value
+
+            score_value = llm_res.get("completeness_score")
+            if isinstance(score_value, (int, float)) and not isinstance(score_value, bool):
+                llm_overrides["completeness_score"] = max(0, min(100, int(score_value)))
+
+            skills_value = llm_res.get("extracted_skills")
+            if isinstance(skills_value, list):
+                cleaned = [str(item).strip() for item in skills_value if str(item).strip()]
+                if cleaned:
+                    llm_overrides["extracted_skills"] = cleaned[:20]
+
+            rewrites_value = llm_res.get("rewritten_experiences")
+            if isinstance(rewrites_value, list):
+                cleaned_rewrites = []
+                for item in rewrites_value:
+                    if isinstance(item, dict):
+                        original = str(item.get("original", "")).strip()
+                        improved = str(item.get("improved", "")).strip()
+                        tip = str(item.get("tip", "")).strip()
+                        if original or improved:
+                            cleaned_rewrites.append(
+                                {
+                                    "original": original,
+                                    "improved": improved,
+                                    "tip": tip or "Précisez le contexte, l'action menée et l'impact mesurable.",
+                                }
+                            )
+                    elif isinstance(item, str) and item.strip():
+                        text = item.strip()
+                        cleaned_rewrites.append(
+                            {
+                                "original": text,
+                                "improved": text,
+                                "tip": "Précisez le contexte, l'action menée et l'impact mesurable.",
+                            }
+                        )
+                if cleaned_rewrites:
+                    llm_overrides["rewritten_experiences"] = cleaned_rewrites[:10]
+
+            for key in ("tailoring_tips", "recommendations"):
+                value = llm_res.get(key)
+                if isinstance(value, list):
+                    cleaned = [str(item).strip() for item in value if str(item).strip()]
+                    if cleaned:
+                        llm_overrides[key] = cleaned[:8]
 
     result = {
         "job_family": {"id": family_id, "label": family["label"]},

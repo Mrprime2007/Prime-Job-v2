@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, Loader2, Mail, Printer, Send } from "lucide-react";
+import { Copy, Download, Loader2, Mail, Printer, Send, Sparkles } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
   copyToClipboard,
@@ -315,6 +315,11 @@ export function PrimeCoverLetterWorkspace({ families, opportunities, profile }: 
                 <span className={`badge ${result.word_count <= 400 ? "badge-green" : "badge-amber"}`}>
                   {result.word_count <= 400 ? "1 page" : "À raccourcir"}
                 </span>
+                {result.ai_polished && (
+                  <span className="badge badge-blue">
+                    <Sparkles size={12} aria-hidden="true" /> Affiné par Gemini
+                  </span>
+                )}
               </div>
 
               <div className="doc-actions">

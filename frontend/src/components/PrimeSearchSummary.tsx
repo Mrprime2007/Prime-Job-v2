@@ -53,6 +53,33 @@ export function PrimeSearchSummary({ result, onReset }: PrimeSearchSummaryProps)
         </p>
       )}
 
+      {result.ai_guidance && (
+        <div
+          className="primesearch-summary-guide"
+          style={{
+            display: "flex",
+            alignItems: "flex-start",
+            gap: "0.45rem",
+            marginTop: "0.7rem",
+            padding: "0.6rem 0.75rem",
+            borderRadius: "10px",
+            background: "var(--surface-muted)",
+            fontSize: "0.84rem",
+          }}
+        >
+          <Sparkles size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: "0.1rem" }} />
+          <span>
+            {result.ai_guidance.summary && <strong>{result.ai_guidance.summary}</strong>}
+            {result.ai_guidance.tip && (
+              <>
+                {result.ai_guidance.summary ? " " : ""}
+                <em>{result.ai_guidance.tip}</em>
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
       <p className="primesearch-summary-count">
         {result.relaxed
           ? `${result.count} résultat(s) proposé(s) après élargissement`

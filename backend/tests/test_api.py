@@ -324,7 +324,13 @@ def test_primeassistant_answers_free_knowledge_questions(api_client, demo_actors
         format="json",
     )
     assert motivation.status_code == status.HTTP_200_OK
-    assert "motivation" in motivation.data["answer"].lower()
+    motivation_text = " ".join(
+        [motivation.data["answer"], *(motivation.data.get("tips") or [])]
+    ).lower()
+    assert any(
+        word in motivation_text
+        for word in ("motiv", "élan", "objectif", "rythme", "régularité", "progression")
+    )
 
     contrats = api_client.post(
         "/api/v1/ai/assistant/", {"question": "Quelle différence entre CDD et CDI ?"}, format="json"

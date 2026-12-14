@@ -15,6 +15,8 @@ concrets. Aucune décision n'est automatisée : le score aide à prioriser.
 import re
 import unicodedata
 
+from .llm_adapter import try_llm_json
+
 # Synonymes et graphies fréquentes rencontrées dans les offres et les profils.
 SKILL_SYNONYMS = {
     "js": "javascript",
@@ -543,6 +545,41 @@ def _interview_focus(
     return focus
 
 
+def _match_ai_coach(
+    opportunity,
+    total_score: int,
+    verdict: str,
+    matched_skills: list[str],
+    missing_skills: list[str],
+    advice: list[str],
+    quick_wins: list[dict],
+) -> dict | None:
+    """Conseil Gemini optionnel : le score reste déterministe, le texte est enrichi."""
+    actions = [item.get("action", "") for item in quick_wins[:3] if item.get("action")]
+    llm = try_llm_json(
+        "Tu es PrimeMatch Coach sur Prime Job (plateforme emploi/stages/services au Cameroun et en Afrique). "
+        "Le score a été calculé par le moteur : ne le modifie pas et ne promets rien. "
+        "Retourne uniquement un JSON avec les clés message (string) et priorities (liste de 2 à 4 conseils courts). "
+        "Réponds en français, de façon concrète, bienveillante et vérifiable.",
+        f"Poste visé : {getattr(opportunity, 'title', '')}. "
+        f"Score PrimeMatch : {total_score}/100 — {verdict}. "
+        f"Compétences validées : {', '.join(matched_skills) or 'aucune'}. "
+        f"Compétences manquantes : {', '.join(missing_skills) or 'aucune'}. "
+        f"Actions déjà suggérées : {', '.join(actions) or 'aucune'}. "
+        f"Conseils du moteur : {' | '.join(advice[:3])}",
+    )
+    if not llm:
+        return None
+    message = str(llm.get("message", "")).strip()
+    raw_priorities = llm.get("priorities")
+    priorities = []
+    if isinstance(raw_priorities, list):
+        priorities = [str(item).strip() for item in raw_priorities if str(item).strip()][:4]
+    if not message and not priorities:
+        return None
+    return {"message": message, "priorities": priorities}
+
+
 def compute_match_score(candidate_profile, opportunity) -> dict:
     """Calcule un score PrimeMatch explicable entre un candidat et une opportunité."""
     weights = get_primematch_weights()
@@ -675,7 +712,7 @@ def compute_match_score(candidate_profile, opportunity) -> dict:
     adjacent_roles = _adjacent_roles(candidate_skills_raw, opportunity)
     interview_focus = _interview_focus(matched_skills, related_skills, missing_skills, must_have)
 
-    return {
+    result = {
         "total_score": total_score,
         "verdict": verdict,
         "score_band": band,
@@ -716,3 +753,9 @@ def compute_match_score(candidate_profile, opportunity) -> dict:
             "Il ne remplace pas l'évaluation humaine."
         ),
     }
+    ai_coach = _match_ai_coach(
+        opportunity, total_score, verdict, matched_skills, missing_skills, advice, quick_wins
+    )
+    if ai_coach:
+        result["ai_coach"] = ai_coach
+    return result

@@ -561,6 +561,23 @@ export default function CandidateWorkspacePage() {
                         • {t.title} ({t.affinity_percent}% affinité)
                       </div>
                     ))}
+                  {Boolean(careerResult.ai_coach) && (
+                    <div style={{ marginTop: "0.7rem", borderTop: "1px solid var(--border)", paddingTop: "0.6rem" }}>
+                      <strong>Conseil Gemini :</strong>
+                      {(careerResult.ai_coach as { message?: string }).message && (
+                        <p style={{ margin: "0.35rem 0 0" }}>
+                          {(careerResult.ai_coach as { message?: string }).message}
+                        </p>
+                      )}
+                      {((careerResult.ai_coach as { action_plan?: string[] }).action_plan || []).length > 0 && (
+                        <ul style={{ margin: "0.35rem 0 0", paddingLeft: "1.1rem", display: "grid", gap: "0.25rem" }}>
+                          {(careerResult.ai_coach as { action_plan?: string[] }).action_plan!.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

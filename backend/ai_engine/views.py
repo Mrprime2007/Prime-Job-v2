@@ -16,7 +16,13 @@ from .primecoverletter import generate_cover_letter
 from .primecv import analyze_and_enhance_cv, list_cv_styles, list_cv_types
 from .primeinterview import evaluate_interview_answer, generate_interview_questions
 from .primematch import compute_match_score
-from .primesearch import describe_criteria, execute_prime_search, rank_results, relax_prime_search
+from .primesearch import (
+    describe_criteria,
+    execute_prime_search,
+    explain_prime_search,
+    rank_results,
+    relax_prime_search,
+)
 
 
 def _as_list(value):
@@ -304,20 +310,25 @@ class PrimeSearchView(APIView):
         candidates = list(results_qs[:120])
         ranked = rank_results(candidates, criteria)[:limit]
         results = OpportunitySerializer(ranked, many=True, context={"request": request}).data
-
-        return Response(
-            {
-                "query": query,
-                "extracted_criteria": criteria,
-                "criteria_display": describe_criteria(criteria),
-                "count": len(results),
-                "total_found": total,
-                "results": results,
-                "relaxed": relaxed,
-                "removed_criteria": removed if relaxed else [],
-                "notice": notice,
-            }
+        criteria_display = describe_criteria(criteria)
+        ai_guidance = explain_prime_search(
+            query, criteria_display, len(results), notice, relaxed, removed if relaxed else []
         )
+
+        payload = {
+            "query": query,
+            "extracted_criteria": criteria,
+            "criteria_display": criteria_display,
+            "count": len(results),
+            "total_found": total,
+            "results": results,
+            "relaxed": relaxed,
+            "removed_criteria": removed if relaxed else [],
+            "notice": notice,
+        }
+        if ai_guidance:
+            payload["ai_guidance"] = ai_guidance
+        return Response(payload)
 
 
 class PrimeAssistantView(APIView):

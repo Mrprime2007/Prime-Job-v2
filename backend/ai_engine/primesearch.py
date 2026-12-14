@@ -19,6 +19,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from opportunities.models import Opportunity
+from .llm_adapter import try_llm_json
 from .primematch import SKILL_SYNONYMS, canonical_skill, normalize_token
 
 # Villes reconnues et graphies sans accent.
@@ -506,3 +507,43 @@ def rank_results(opportunities: list, criteria: dict) -> list:
         return (round(score, 2), published)
 
     return sorted(opportunities, key=relevance, reverse=True)
+
+
+def explain_prime_search(
+    query: str,
+    criteria_display: list[dict],
+    count: int,
+    notice: str | None,
+    relaxed: bool,
+    removed: list[str],
+) -> dict | None:
+    """Guidage Gemini optionnel : les résultats restent calculés par le moteur."""
+    chips = []
+    for chip in criteria_display[:8]:
+        value = chip.get("values") or chip.get("value") or ""
+        if isinstance(value, list):
+            value = ", ".join(str(v) for v in value)
+        chips.append(f"{chip.get('label', '')} : {value}".strip())
+    llm = try_llm_json(
+        "Tu es PrimeSearch Coach sur Prime Job (plateforme emploi/stages/services au Cameroun et en Afrique). "
+        "Les résultats ont déjà été trouvés par le moteur : ne promets pas de résultats supplémentaires et "
+        "n'invente aucune offre. Retourne uniquement un JSON avec les clés summary (string, 1 ou 2 phrases) "
+        "et tip (string, 1 conseil court). Réponds en français.",
+        f"Recherche de l'utilisateur : {query}. "
+        f"Critères détectés : {' | '.join(chips) or 'aucun critère précis'}. "
+        f"Résultats affichés : {count}. Recherche élargie : {'oui' if relaxed else 'non'}. "
+        f"Critères retirés : {', '.join(removed) or 'aucun'}. "
+        f"Message du moteur : {notice or 'aucun'}.",
+    )
+    if not llm:
+        return None
+    summary = str(llm.get("summary", "")).strip()
+    tip = str(llm.get("tip", "")).strip()
+    if not summary and not tip:
+        return None
+    out: dict = {}
+    if summary:
+        out["summary"] = summary
+    if tip:
+        out["tip"] = tip
+    return out
