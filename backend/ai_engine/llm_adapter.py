@@ -61,7 +61,7 @@ def try_llm_json(system_prompt: str, user_prompt: str) -> dict | None:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=25) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
                 raw_text = body["candidates"][0]["content"]["parts"][0]["text"]
                 cleaned = raw_text.strip().removeprefix("```json").removesuffix("```").strip()

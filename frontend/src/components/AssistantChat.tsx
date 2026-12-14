@@ -25,7 +25,7 @@ const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
   VISITEUR: [
     "Comment postuler à une offre ?",
     "Comment créer mon compte ?",
-    "Comment optimiser mon profil LinkedIn ?",
+    "Comment utiliser PrimeSearch pour trouver une offre ?",
     "Comment développer ma confiance en moi ?",
     "Comment mieux gérer mon temps ?",
   ],
@@ -33,20 +33,20 @@ const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
     "Comment améliorer mon score PrimeMatch ?",
     "Comment améliorer mon CV ?",
     "Quel métier me convient ?",
-    "Comment optimiser mon profil LinkedIn ?",
+    "Comment bien préparer un entretien ?",
     "Comment rester motivé dans ma recherche ?",
   ],
   RECRUTEUR: [
     "Comment attirer plus de bons candidats ?",
     "Comment utiliser PrimeMatch pour trier ?",
     "Comment publier une offre ?",
-    "Comment recruter efficacement sur LinkedIn ?",
+    "Comment rendre mon entreprise plus attractive ?",
     "Comment gérer un conflit dans mon équipe ?",
   ],
   PRESTATAIRE: [
     "Comment fixer mes tarifs en FCFA ?",
     "Comment décrocher plus de demandes ?",
-    "Comment développer ma visibilité sur LinkedIn ?",
+    "Comment rendre mon profil prestataire plus attractif ?",
     "Comment mieux gérer mon temps ?",
   ],
   ADMIN: [
@@ -58,7 +58,7 @@ const QUICK_PROMPTS_BY_ROLE: Record<string, string[]> = {
 
 const WELCOME_TIPS = [
   "Écrivez votre question ci-dessous ou choisissez un sujet rapide.",
-  "Je couvre aussi le développement personnel : objectifs, habitudes, motivation, confiance en soi, gestion du temps, émotions, prise de parole, lecture et LinkedIn.",
+  "Je couvre Prime Job et le développement personnel : offres, CV, entretiens, messagerie, services, objectifs, habitudes, motivation, confiance en soi, gestion du temps, émotions et prise de parole.",
 ];
 
 export function AssistantChat() {
@@ -82,8 +82,8 @@ export function AssistantChat() {
     text:
       `Bonjour${user?.first_name ? " " + user.first_name : ""} ! Je suis PrimeAssistant, votre conseiller Prime Job. ` +
       "Vous êtes dans votre espace conversation : posez votre question, je vous réponds avec des conseils concrets " +
-      "et des étapes à appliquer. Emploi et stages, CV et lettres, entretiens, messagerie, services, LinkedIn, " +
-      "développement personnel : je vous guide pas à pas.",
+      "et des étapes à appliquer. Emploi et stages, CV et lettres, entretiens, messagerie, services et " +
+      "développement personnel : je vous guide pas à pas sur Prime Job.",
     tips: WELCOME_TIPS,
     actions: [
       { label: "Explorer les offres & stages", href: "/opportunites" },

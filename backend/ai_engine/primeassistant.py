@@ -156,6 +156,41 @@ def _detect_intent(question: str) -> str:
     return "fallback"
 
 
+def _assistant_llm(role: str, user, question: str, context: str = "") -> dict | None:
+    """Essaie Gemini/LLM pour PrimeAssistant. Retourne None pour laisser le fallback local répondre."""
+    name = (getattr(user, "first_name", "") or "").strip()
+    llm_res = try_llm_json(
+        "Tu es PrimeAssistant, l'assistant IA de Prime Job (plateforme emploi, stages, services professionnels au Cameroun/Afrique). "
+        "Réponds en français, de façon claire, concrète, bienveillante et actionnable. "
+        "Tu peux aider sur: emploi/stages, CV/lettres, entretiens, messagerie, services, développement personnel, marketing, management, contrats, orientation. "
+        "Quand la question concerne Prime Job, donne des étapes précises dans la plateforme. "
+        "Quand c'est une question générale, donne une réponse utile et structurée. "
+        "Retourne uniquement un JSON avec les clés: answer (string), tips (liste de 2 a 4 conseils courts), next_actions (liste d'objets {label, href}). "
+        "Les href doivent etre des chemins Prime Job valides parmi /opportunites, /services, /inscription, /connexion, /messages, /espace/candidat, /espace/recruteur, /espace/prestataire, /espace/admin, /assistant.",
+        f"Role utilisateur: {role}. Nom: {name or 'utilisateur'}. Contexte: {context}\nQuestion: {question}",
+    )
+    if not (llm_res and isinstance(llm_res.get("answer"), str) and llm_res["answer"].strip()):
+        return None
+
+    out: dict = {"answer": llm_res["answer"].strip()}
+    tips = llm_res.get("tips")
+    if isinstance(tips, list):
+        cleaned_tips = [str(t).strip() for t in tips if str(t).strip()]
+        if cleaned_tips:
+            out["tips"] = cleaned_tips[:5]
+    actions = llm_res.get("next_actions")
+    if isinstance(actions, list):
+        cleaned_actions = []
+        for action in actions:
+            if isinstance(action, dict) and action.get("label") and action.get("href"):
+                cleaned_actions.append(
+                    {"label": str(action["label"]).strip(), "href": str(action["href"]).strip()}
+                )
+        if cleaned_actions:
+            out["next_actions"] = cleaned_actions[:4]
+    return out
+
+
 def _default_actions(role: str) -> list[dict]:
     if role == UserRole.CANDIDAT:
         return [
@@ -650,11 +685,16 @@ def generate_role_advice(user, question: str = "") -> dict:
             tips.append("Votre profil est solide ! Utilisez PrimeInterview pour simuler des entretiens sur vos postes cibles.")
 
         if clean_q:
-            llm_res = try_llm_json(
-                "Tu es PrimeAssistant, conseiller carrière bienveillant sur Prime Job. Retourne un JSON {answer, tips, next_actions}.",
-                f"Profil candidat: {skills}, {profile.years_of_experience} ans d'exp. Question: {clean_q}",
+            llm_res = _assistant_llm(
+                role,
+                user,
+                clean_q,
+                context=(
+                    f"Candidat: competences={skills}, experience={profile.years_of_experience} ans, "
+                    f"candidatures={apps_count}, orientation={top_track.get('title') if top_track else 'aucune'}."
+                ),
             )
-            if llm_res and "answer" in llm_res:
+            if llm_res:
                 return {"role": role, "orientation": top_track, **llm_res}
             local = _local_answer(
                 role, user, clean_q, top_track=top_track, personal_tips=tips
@@ -700,6 +740,9 @@ def generate_role_advice(user, question: str = "") -> dict:
             tips.append(f"Vous avez {pending_apps} candidature(s) en attente d'examen : répondez rapidement pour retenir les meilleurs profils.")
 
         if clean_q:
+            llm_res = _assistant_llm(role, user, clean_q, context=f"Conseils contexte metier: {tips}")
+            if llm_res:
+                return {"role": role, **llm_res}
             local = _local_answer(role, user, clean_q, personal_tips=tips)
             return {"role": role, **local}
 
@@ -731,6 +774,9 @@ def generate_role_advice(user, question: str = "") -> dict:
             tips.append(f"Vous avez {new_requests} nouvelle(s) demande(s) client(s) à accepter ou qualifier.")
 
         if clean_q:
+            llm_res = _assistant_llm(role, user, clean_q, context=f"Conseils contexte metier: {tips}")
+            if llm_res:
+                return {"role": role, **llm_res}
             local = _local_answer(role, user, clean_q, personal_tips=tips)
             return {"role": role, **local}
 
@@ -756,6 +802,9 @@ def generate_role_advice(user, question: str = "") -> dict:
         ]
 
         if clean_q:
+            llm_res = _assistant_llm(role, user, clean_q, context=f"Conseils contexte metier: {tips}")
+            if llm_res:
+                return {"role": role, **llm_res}
             local = _local_answer(role, user, clean_q, personal_tips=tips)
             return {"role": role, **local}
 
@@ -776,6 +825,14 @@ def generate_role_advice(user, question: str = "") -> dict:
     total_services = ServiceOffering.objects.filter(is_active=True).count()
 
     if clean_q:
+        llm_res = _assistant_llm(
+            "VISITEUR",
+            user,
+            clean_q,
+            context=f"Visiteur. Opportunites publiees={total_opps}, services actifs={total_services}.",
+        )
+        if llm_res:
+            return {"role": "VISITEUR", **llm_res}
         local = _local_answer(
             "VISITEUR",
             user,

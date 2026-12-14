@@ -4,7 +4,7 @@ import { AssistantChat } from "@/components/AssistantChat";
 export const metadata: Metadata = {
   title: "PrimeAssistant IA — Espace conversation | Prime Job",
   description:
-    "Posez vos questions à PrimeAssistant : emploi et stages, CV, entretiens, services, LinkedIn et développement personnel.",
+    "Posez vos questions à PrimeAssistant : emploi et stages, CV, entretiens, services sur Prime Job et développement personnel.",
 };
 
 export default function AssistantPage() {
