@@ -769,20 +769,27 @@ def analyze_and_enhance_cv(
     # 8. Passage optionnel par le LLM : il ne remplace que les champs de
     #    reformulation, jamais les données factuelles ni le document structuré.
     llm_overrides: dict = {}
-    if target_opportunity is not None:
+    has_cv_input = bool(raw_text.strip() or detected_skills or experiences or headline.strip() or role)
+    if has_cv_input:
+        opportunity_title = getattr(target_opportunity, "title", "") if target_opportunity else ""
+        opportunity_desc = getattr(target_opportunity, "description", "")[:500] if target_opportunity else ""
         llm_res = try_llm_json(
             (
-                "Tu es PrimeCV, expert RH francophone. Retourne un JSON avec les clés: "
-                "completeness_score, extracted_skills, improved_headline, "
-                "rewritten_experiences, tailoring_tips, recommendations. "
-                f"Le CV cible le métier de {role or family['label']}."
+                "Tu es PrimeCV, expert RH francophone sur Prime Job. "
+                "Retourne uniquement un JSON avec les clés: completeness_score (entier 0-100), "
+                "extracted_skills (liste de strings), improved_headline (string), "
+                "rewritten_experiences (liste d'objets {original, improved, tip}), "
+                "tailoring_tips (liste de strings), recommendations (liste de strings). "
+                f"Le CV cible le métier de {role or family['label']}. "
+                "N'invente aucune expérience, diplôme, date ni chiffre non fourni."
             ),
             (
                 f"Titre actuel: {headline}\nCompétences: {detected_skills}\n"
                 f"Expériences: {experiences}\nTexte CV: {raw_text}\n"
                 f"Famille de métiers: {family['label']}\n"
-                f"Offre cible: {getattr(target_opportunity, 'title', '')} "
-                f"({getattr(target_opportunity, 'description', '')[:500]})"
+                f"Secteur: {sector_text}\n"
+                f"Offre cible: {opportunity_title}\n"
+                f"Description offre: {opportunity_desc}"
             ),
         )
         if (
