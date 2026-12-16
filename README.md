@@ -19,7 +19,7 @@ Plateforme web intelligente dédiée à l'**emploi**, aux **stages** et aux **se
 
 ## Améliorations apportées par rapport au cahier des charges initial
 
-1. **Documentation API interactive** via OpenAPI 3 (`/api/docs/` et `/api/redoc/`).
+1. **Documentation API interactive** via OpenAPI 3 (`/api/docs/` et `/api/redoc/`), activée uniquement quand `DJANGO_DEBUG=True`.
 2. **Workflow complet de demandes de prestations** (`ServiceRequest`) avec suivi d'état entre clients et prestataires.
 3. **Historique d'audit des candidatures** (`ApplicationStatusHistory`) et système de favoris (`SavedOpportunity`).
 4. **Badge de vérification** (`is_verified`) pour entreprises et prestataires + module de signalement (`Report`) pour lutter contre les fausses annonces.
@@ -34,7 +34,7 @@ Plateforme web intelligente dédiée à l'**emploi**, aux **stages** et aux **se
 
 - Frontend : https://prime-job-frontend.vercel.app
 - API : https://prime-job-backend.vercel.app/api/v1/health/
-- Documentation : https://prime-job-backend.vercel.app/api/docs/
+- Documentation : désactivée en production (`DJANGO_DEBUG=False`)
 - Base : PostgreSQL Neon (`fra1`), fichiers média stockés en base
 
 ## Démarrage rapide avec Docker
@@ -69,6 +69,24 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Vérification email à l'inscription
+
+L'inscription ne crée plus de compte actif immédiatement : un code OTP à 6 chiffres est envoyé à l'adresse indiquée, puis saisi dans l'application. Cela prouve que l'adresse existe réellement (boîte Gmail, Outlook, entreprise, etc.) sans dépendre d'une API Google non publique.
+
+Variables à définir sur le backend (Vercel) pour utiliser Gmail en SMTP :
+
+```env
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=votre-boite@gmail.com
+EMAIL_HOST_PASSWORD=mot-de-passe-application-gmail
+DEFAULT_FROM_EMAIL=votre-boite@gmail.com
+EMAIL_VERIFICATION_TTL_MINUTES=10
+```
+
+Le `EMAIL_HOST_PASSWORD` doit être un **mot de passe d'application** Gmail (pas le mot de passe du compte). Sans ces variables, l'inscription refuse d'envoyer le code en production au lieu de laisser un compte inactif sans vérification.
 
 ## Feuille de route
 

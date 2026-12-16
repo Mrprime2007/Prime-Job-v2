@@ -527,14 +527,6 @@ def generate_interview_questions(role_title: str, opportunity=None, level: str =
     family = detect_job_family(role_title, " ".join(skills), getattr(opportunity, "domain", "") if opportunity else "")
     family_id = family_id_for(family)
 
-    llm_res = try_llm_json(
-        "Tu es PrimeInterview, coach d'entretien structuré. Retourne un JSON "
-        "{target_role, level, questions: [{id, category, competency, question, expected_points, star_focus, follow_up, answer_tips, target_seconds, difficulty}]}.",
-        f"Poste: {role_title}, Entreprise: {company}, Niveau: {level}, Compétences: {skills}",
-    )
-    if llm_res and isinstance(llm_res.get("questions"), list) and llm_res["questions"]:
-        return llm_res
-
     common = QUESTION_BANK_COMMON[:2] + QUESTION_BANK_COMMON[2:7] + QUESTION_BANK_COMMON[7:]
     questions: list[dict] = []
     for entry in common:
@@ -567,7 +559,7 @@ def generate_interview_questions(role_title: str, opportunity=None, level: str =
         "senior": "senior",
     }.get(str(level), str(level) or "junior")
 
-    return {
+    payload = {
         "target_role": role_title,
         "company": company,
         "level": level_label,
@@ -583,6 +575,28 @@ def generate_interview_questions(role_title: str, opportunity=None, level: str =
             "Préparez 2 questions à poser au recruteur sur les missions et l'équipe.",
         ],
     }
+
+    # Gemini enrichit les questions deterministes sans jamais remplacer le
+    # contrat de réponse (method, job_family, grille STAR, etc.).
+    llm_res = try_llm_json(
+        "Tu es PrimeInterview, coach d'entretien structuré. Retourne un JSON "
+        "{questions: [{question, answer_tips, follow_up, star_focus}]}.",
+        f"Poste: {role_title}, Entreprise: {company}, Niveau: {level}, Compétences: {skills}",
+    )
+    if llm_res and isinstance(llm_res.get("questions"), list):
+        for index, entry in enumerate(llm_res["questions"][: len(questions)]):
+            if not isinstance(entry, dict):
+                continue
+            for source_key, target_key in (
+                ("answer_tips", "gemini_tip"),
+                ("follow_up", "gemini_follow_up"),
+                ("star_focus", "gemini_star_focus"),
+            ):
+                value = entry.get(source_key)
+                if isinstance(value, str) and value.strip():
+                    questions[index][target_key] = value.strip()
+
+    return payload
 
 
 def evaluate_interview_answer(question: str, answer: str, expected_points: list | None = None) -> dict:
