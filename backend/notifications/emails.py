@@ -132,6 +132,31 @@ def send_password_reset_email(recipient_email: str, code: str) -> bool:
     )
 
 
+def send_verification_email(recipient_email: str, code: str, ttl_minutes: int = 10) -> bool:
+    """Envoie le code OTP qui prouve que l'adresse email existe réellement."""
+    return send_email(
+        subject="Prime Job — Vérifiez votre adresse email",
+        recipient_email=recipient_email,
+        template="emails/verification_code.html",
+        context={
+            "recipient_email": recipient_email,
+            "code": code,
+            "ttl_minutes": ttl_minutes,
+            "title": "Vérification de votre adresse email",
+            "message": (
+                "Saisissez ce code dans Prime Job pour activer votre compte. "
+                "Il est valable pendant une durée limitée."
+            ),
+        },
+        text_body=(
+            "Bienvenue sur Prime Job !\n\n"
+            f"Votre code de vérification : {code}\n\n"
+            f"Ce code expire dans {ttl_minutes} minutes. "
+            "Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email."
+        ),
+    )
+
+
 def send_welcome_email(recipient_email: str, *, full_name: str, role_label: str, highlights: list[str]) -> bool:
     return send_email(
         subject="Bienvenue sur Prime Job",

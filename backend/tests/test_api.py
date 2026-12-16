@@ -1,6 +1,10 @@
+import re
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -120,11 +124,13 @@ def demo_actors(db):
 
 
 @pytest.mark.django_db
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
 def test_register_and_login_flow(api_client):
+    email = "nouveau@primejob.cm"
     res = api_client.post(
         "/api/v1/auth/register/",
         {
-            "email": "nouveau@primejob.cm",
+            "email": email,
             "password": "Password2026!",
             "first_name": "Koffi",
             "last_name": "Mensah",
@@ -134,8 +140,29 @@ def test_register_and_login_flow(api_client):
         format="json",
     )
     assert res.status_code == status.HTTP_201_CREATED
-    assert "access" in res.data
-    assert res.data["user"]["role"] == "CANDIDAT"
+    assert res.data["requires_verification"] is True
+    assert "access" not in res.data
+
+    assert len(mail.outbox) == 1
+    match = re.search(r"\b\d{6}\b", mail.outbox[0].body)
+    assert match is not None
+
+    confirm = api_client.post(
+        "/api/v1/auth/email-verification/confirm/",
+        {"email": email, "code": match.group(0)},
+        format="json",
+    )
+    assert confirm.status_code == status.HTTP_200_OK
+    assert "access" in confirm.data
+    assert confirm.data["user"]["role"] == "CANDIDAT"
+
+    login = api_client.post(
+        "/api/v1/auth/login/",
+        {"email": email, "password": "Password2026!"},
+        format="json",
+    )
+    assert login.status_code == status.HTTP_200_OK
+    assert login.data["user"]["is_email_verified"] is True
 
 
 @pytest.mark.django_db

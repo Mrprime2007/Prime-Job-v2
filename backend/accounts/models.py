@@ -1,4 +1,6 @@
+import hashlib
 import secrets
+
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.utils import timezone
@@ -248,3 +250,47 @@ class PasswordResetToken(models.Model):
 
     def is_valid(self):
         return not self.is_used and timezone.now() <= self.expires_at
+
+
+class EmailVerificationCode(models.Model):
+    """Code OTP à usage unique pour prouver qu'une adresse email existe."""
+
+    MAX_ATTEMPTS = 5
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_verification_codes")
+    code_hash = models.CharField(max_length=64, db_index=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Code de vérification email"
+        verbose_name_plural = "Codes de vérification email"
+
+    def __str__(self):
+        return f"Code email pour {self.user.email}"
+
+    @classmethod
+    def create_for_user(cls, user, ttl_minutes=10):
+        """Remplace les codes en cours et retourne (instance, code en clair)."""
+        cls.objects.filter(user=user, is_used=False).update(is_used=True)
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        instance = cls.objects.create(
+            user=user,
+            code_hash=hashlib.sha256(code.encode("utf-8")).hexdigest(),
+            expires_at=timezone.now() + timezone.timedelta(minutes=ttl_minutes),
+        )
+        return instance, code
+
+    def matches(self, code: str) -> bool:
+        candidate = hashlib.sha256(str(code).strip().encode("utf-8")).hexdigest()
+        return secrets.compare_digest(self.code_hash, candidate)
+
+    def is_valid(self) -> bool:
+        return (
+            not self.is_used
+            and timezone.now() <= self.expires_at
+            and self.attempts < self.MAX_ATTEMPTS
+        )

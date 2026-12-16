@@ -4,6 +4,14 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { apiFetch, clearTokens, getAccessToken, setTokens } from "@/lib/api";
 import { User, UserRole } from "@/types";
 
+export interface RegisterResponse {
+  detail: string;
+  email: string;
+  requires_verification: boolean;
+  expires_in?: number;
+  dev_code?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   profile: Record<string, unknown> | null;
@@ -19,7 +27,9 @@ interface AuthContextValue {
     phone?: string;
     company_name?: string;
     business_name?: string;
-  }) => Promise<User>;
+  }) => Promise<RegisterResponse>;
+  verifyEmail: (email: string, code: string) => Promise<User>;
+  resendVerificationCode: (email: string) => Promise<{ detail: string; dev_code?: string }>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 }
@@ -81,17 +91,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     company_name?: string;
     business_name?: string;
   }) => {
+    return apiFetch<RegisterResponse>("/auth/register/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  };
+
+  const verifyEmail = async (email: string, code: string) => {
     const res = await apiFetch<{ access: string; refresh: string; user: User }>(
-      "/auth/register/",
+      "/auth/email-verification/confirm/",
       {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ email, code }),
       }
     );
     setTokens(res.access, res.refresh);
     setUser(res.user);
     await refreshMe();
     return res.user;
+  };
+
+  const resendVerificationCode = async (email: string) => {
+    return apiFetch<{ detail: string; dev_code?: string }>("/auth/email-verification/", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
   };
 
   const logout = async () => {
@@ -114,7 +138,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, login, register, logout, refreshMe }}
+      value={{
+        user,
+        profile,
+        loading,
+        login,
+        register,
+        verifyEmail,
+        resendVerificationCode,
+        logout,
+        refreshMe,
+      }}
     >
       {children}
     </AuthContext.Provider>

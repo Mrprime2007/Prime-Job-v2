@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -26,6 +27,8 @@ class ConversationViewSet(viewsets.ModelViewSet):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated]
     http_method_names = ["get", "post", "head", "options"]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "user"
 
     def get_queryset(self):
         return (
@@ -117,6 +120,11 @@ class ConversationViewSet(viewsets.ModelViewSet):
 
         body = (request.data.get("body") or "").strip()
         attachment = request.FILES.get("attachment")
+        if len(body) > 4000:
+            return Response(
+                {"detail": "Le message ne doit pas d?passer 4000 caract?res."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if not body and not attachment:
             return Response(
                 {"detail": "Le message est vide."},

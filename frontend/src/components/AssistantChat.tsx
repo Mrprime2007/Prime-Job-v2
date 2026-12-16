@@ -66,6 +66,7 @@ export function AssistantChat() {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [showTips, setShowTips] = useState(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -167,14 +168,25 @@ export function AssistantChat() {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={resetConversation}
-            className="btn btn-secondary btn-sm"
-            aria-label="Recommencer la conversation"
-          >
-            <RotateCcw size={14} /> <span className="assistant-reset-label">Nouvelle conversation</span>
-          </button>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => setShowTips((v) => !v)}
+              className="btn btn-secondary btn-sm"
+              aria-pressed={showTips}
+              aria-label={showTips ? "Masquer les conseils et orientations" : "Afficher les conseils et orientations"}
+            >
+              {showTips ? "Masquer conseils" : "Afficher conseils"}
+            </button>
+            <button
+              type="button"
+              onClick={resetConversation}
+              className="btn btn-secondary btn-sm"
+              aria-label="Recommencer la conversation"
+            >
+              <RotateCcw size={14} /> <span className="assistant-reset-label">Nouvelle conversation</span>
+            </button>
+          </div>
         </header>
 
         <div className="assistant-thread" ref={threadRef} aria-live="polite">
@@ -185,7 +197,7 @@ export function AssistantChat() {
             >
               <div className="assistant-bubble">{message.text}</div>
 
-              {message.author === "assistant" && message.tips && message.tips.length > 0 && (
+              {message.author === "assistant" && showTips && message.tips && message.tips.length > 0 && (
                 <div className="assistant-tips">
                   <div className="assistant-tips-label">Conseils & orientations</div>
                   {message.tips.map((tip, idx) => (

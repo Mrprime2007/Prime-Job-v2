@@ -18,12 +18,29 @@ export default function OpportunityDetailPage() {
   const [extraDocument, setExtraDocument] = useState<File | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!slug) return;
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
     apiFetch<Opportunity>(`/opportunities/${slug}/`)
-      .then(setOpportunity)
-      .catch(() => setOpportunity(null));
+      .then((data) => {
+        if (active) setOpportunity(data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setOpportunity(null);
+        setLoadError(err instanceof Error ? err.message : "Impossible de charger cette opportunité.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
   useEffect(() => {
@@ -82,10 +99,28 @@ export default function OpportunityDetailPage() {
     }
   };
 
-  if (!opportunity) {
+  if (loading) {
     return (
       <div className="container" style={{ paddingTop: "2rem" }}>
-        <div className="card">Chargement de l&apos;opportunité...</div>
+        <div className="card">Chargement de l&apos;opportunit?...</div>
+      </div>
+    );
+  }
+
+  if (loadError || !opportunity) {
+    return (
+      <div className="container" style={{ paddingTop: "2rem", maxWidth: "760px" }}>
+        <div className="card" style={{ textAlign: "center" }}>
+          <h1 style={{ fontSize: "1.2rem", fontWeight: 800, marginBottom: "0.5rem" }}>
+            Opportunit? introuvable
+          </h1>
+          <p style={{ color: "var(--text-muted)", marginBottom: "1rem" }}>
+            {loadError || "Cette offre n'est pas disponible ou a ?t? retir?e."}
+          </p>
+          <Link href="/opportunites" className="btn btn-primary">
+            Voir les opportunit?s
+          </Link>
+        </div>
       </div>
     );
   }

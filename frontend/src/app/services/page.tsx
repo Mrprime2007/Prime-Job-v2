@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { MessageSquare, Navigation } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -15,6 +15,8 @@ export default function ServicesPage() {
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("");
   const [selectedService, setSelectedService] = useState<ServiceOffering | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState({
     requester_name: "",
     requester_email: "",
@@ -35,14 +37,26 @@ export default function ServicesPage() {
     }
   }, [user]);
 
-  useEffect(() => {
+  const loadServices = useCallback(async (q: string, c: string) => {
     const params = new URLSearchParams();
-    if (query) params.set("q", query);
-    if (city) params.set("city", city);
-    apiFetch<PaginatedResponse<ServiceOffering>>(`/services/?${params.toString()}`)
-      .then((res) => setServices(res.results))
-      .catch(() => setServices([]));
-  }, [query, city]);
+    if (q) params.set("q", q);
+    if (c) params.set("city", c);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await apiFetch<PaginatedResponse<ServiceOffering>>(`/services/?${params.toString()}`);
+      setServices(res.results);
+    } catch (err) {
+      setServices([]);
+      setLoadError(err instanceof Error ? err.message : "Impossible de charger les services.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadServices(query, city);
+  }, [query, city, loadServices]);
 
   const handleRequestSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -112,11 +126,26 @@ export default function ServicesPage() {
         </div>
       </div>
 
-      <div className="grid grid-3">
-        {services.map((srv) => (
-          <ServiceCard key={srv.id} service={srv} onContact={setSelectedService} />
-        ))}
-      </div>
+      {loading ? (
+        <div className="card">Chargement des services...</div>
+      ) : loadError ? (
+        <div className="card" style={{ textAlign: "center" }}>
+          <p style={{ color: "var(--danger)", marginBottom: "0.75rem" }}>{loadError}</p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void loadServices(query, city)}>
+            R?essayer
+          </button>
+        </div>
+      ) : services.length === 0 ? (
+        <div className="card" style={{ textAlign: "center", color: "var(--text-muted)" }}>
+          Aucun service ne correspond ? ces crit?res pour le moment.
+        </div>
+      ) : (
+        <div className="grid grid-3">
+          {services.map((srv) => (
+            <ServiceCard key={srv.id} service={srv} onContact={setSelectedService} />
+          ))}
+        </div>
+      )}
 
       {selectedService && (
         <div

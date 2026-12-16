@@ -182,6 +182,12 @@ class RegisterSerializer(serializers.ModelSerializer):
             "business_name",
         ]
 
+    def validate_email(self, value):
+        email = User.objects.normalize_email(value).strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError("Un compte existe déjà avec cette adresse email.")
+        return email
+
     def validate_role(self, value):
         if value == UserRole.ADMIN:
             raise serializers.ValidationError("Impossible de créer un compte administrateur via l'inscription publique.")
@@ -191,7 +197,13 @@ class RegisterSerializer(serializers.ModelSerializer):
         company_name = validated_data.pop("company_name", "").strip()
         business_name = validated_data.pop("business_name", "").strip()
         password = validated_data.pop("password")
-        user = User.objects.create_user(password=password, **validated_data)
+        # Le compte reste inactif jusqu'à la vérification du code envoyé par email.
+        user = User.objects.create_user(
+            password=password,
+            is_active=False,
+            is_email_verified=False,
+            **validated_data,
+        )
 
         if user.role == UserRole.CANDIDAT:
             CandidateProfile.objects.create(user=user)
@@ -234,3 +246,18 @@ class PasswordResetRequestSerializer(serializers.Serializer):
 class PasswordResetConfirmSerializer(serializers.Serializer):
     token = serializers.CharField()
     new_password = serializers.CharField(validators=[validate_password])
+
+
+class EmailVerificationRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class EmailVerificationConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(min_length=6, max_length=6)
+
+    def validate_code(self, value):
+        code = value.strip()
+        if not code.isdigit():
+            raise serializers.ValidationError("Le code doit contenir 6 chiffres.")
+        return code

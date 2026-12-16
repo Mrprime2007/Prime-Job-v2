@@ -3,6 +3,7 @@ import json
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 
 from accounts.models import CandidateProfile, UserRole
 from accounts.permissions import IsCandidate, IsRecruiter
@@ -96,6 +97,8 @@ class PrimeCVView(APIView):
     """PrimeCV : analyse, structuration et adaptation d'un CV au métier visé."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai"
 
     def post(self, request):
         raw_text = request.data.get("raw_text", "")
@@ -159,6 +162,8 @@ class PrimeCoverLetterView(APIView):
     """PrimeLettre : génération d'une lettre de motivation aux standards internationaux."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai"
 
     def post(self, request):
         data = request.data
@@ -229,6 +234,8 @@ class PrimeCareerView(APIView):
     """PrimeCareer : orientation professionnelle et analyse d'écarts de compétences."""
 
     permission_classes = [IsCandidate]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai"
 
     def post(self, request):
         profile, _ = CandidateProfile.objects.get_or_create(user=request.user)
@@ -240,6 +247,8 @@ class PrimeInterviewQuestionsView(APIView):
     """PrimeInterview : génération de questions d'entretien ciblées."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai"
 
     def post(self, request):
         role_title = request.data.get("role_title", "Développeur Web")
@@ -257,6 +266,8 @@ class PrimeInterviewEvaluateView(APIView):
     """PrimeInterview : évaluation structurée d'une réponse d'entretien."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai"
 
     def post(self, request):
         question = request.data.get("question", "")
@@ -274,12 +285,22 @@ class PrimeSearchView(APIView):
     """PrimeSearch : recherche d'opportunités en langage naturel."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_public"
 
     def post(self, request):
-        query = request.data.get("query", "").strip()
+        query = (request.data.get("query", "") or "")
+        if not isinstance(query, str):
+            query = str(query)
+        query = query.strip()
         if not query:
             return Response(
-                {"detail": "Veuillez saisir une requête en langage naturel."},
+                {"detail": "Veuillez saisir une requ?te en langage naturel."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(query) > 500:
+            return Response(
+                {"detail": "La requ?te est trop longue (500 caract?res max)."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -349,9 +370,16 @@ class PrimeAssistantView(APIView):
     """PrimeAssistant : conseils et orientations adaptés au rôle (Visiteur, Candidat, Recruteur, Prestataire, Admin)."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_public"
 
     def post(self, request):
-        question = request.data.get("question", "")
+        question = (request.data.get("question", "") or "")
+        if not isinstance(question, str):
+            question = str(question)
+        question = question.strip()
+        if len(question) > 2000:
+            return Response({"detail": "La question est trop longue (2000 caract?res max)."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(generate_role_advice(request.user, question=question))
 
 
@@ -359,6 +387,8 @@ class GeocodeView(APIView):
     """Géocodage gratuit d'une ville/adresse via référentiel local + OpenStreetMap Nominatim."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_public"
 
     def get(self, request):
         query = request.query_params.get("q", "").strip()
@@ -371,6 +401,8 @@ class ReverseGeocodeView(APIView):
     """Géocodage inversé gratuit (lat/lon -> ville) + calcul de distance vers les offres."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_public"
 
     def get(self, request):
         try:

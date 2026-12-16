@@ -27,6 +27,12 @@ class MessageSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         return bool(request and request.user.is_authenticated and obj.sender_id == request.user.id)
 
+    def validate_body(self, value):
+        text = (value or "").strip()
+        if len(text) > 4000:
+            raise serializers.ValidationError("Le message ne doit pas d?passer 4000 caract?res.")
+        return text
+
 
 class ConversationSerializer(serializers.ModelSerializer):
     participants = UserPublicSerializer(many=True, read_only=True)
