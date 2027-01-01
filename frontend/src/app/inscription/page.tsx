@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { CheckCircle2, Eye, EyeOff, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { SignupCelebration } from "@/components/SignupCelebration";
 import { UserRole } from "@/types";
@@ -20,7 +21,9 @@ export default function RegisterPage() {
     phone: "",
     company_name: "",
     business_name: "",
+    accepted_privacy_policy: false,
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
@@ -86,14 +89,36 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="container" style={{ maxWidth: "560px", paddingTop: "2.5rem" }}>
-      <div className="card">
-        <h1 style={{ fontSize: "1.5rem", fontWeight: 800, marginBottom: "0.35rem" }}>
-          Créer un compte Prime Job
-        </h1>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1.25rem" }}>
-          Choisissez votre profil pour accéder aux fonctionnalités adaptées.
-        </p>
+    <div className="container auth-page">
+      <div className="auth-shell">
+        <aside className="auth-aside">
+          <div className="auth-aside-brand">
+            <span className="brand-mark">
+              <img src="/logo.png" alt="" className="brand-logo" />
+            </span>
+            <strong>Prime Job</strong>
+          </div>
+          <div className="auth-aside-body">
+            <span className="auth-aside-kicker"><Sparkles size={13} /> Rejoignez Prime Job</span>
+            <h2>Un espace Intelligent pour chaque parcours.</h2>
+            <p>
+              Candidats, entreprises et prestataires : créez votre profil et profitez de l&apos;IA pour trouver, recruter ou proposer vos services.
+            </p>
+            <ul className="auth-points">
+              <li><CheckCircle2 size={17} /> Offres, stages et services vérifiés</li>
+              <li><CheckCircle2 size={17} /> Outils IA : CV, entretien, carrière</li>
+              <li><CheckCircle2 size={17} /> Validation par code envoyé par email</li>
+            </ul>
+          </div>
+          <span className="auth-aside-foot"><ShieldCheck size={13} style={{ verticalAlign: "-2px", marginRight: 6 }} /> Politique de confidentialité incluse</span>
+        </aside>
+
+        <section className="auth-panel">
+          <span className="auth-kicker">Inscription</span>
+          <h1 className="auth-title">Créer un compte Prime Job</h1>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.92rem", marginBottom: "1.25rem" }}>
+            Choisissez votre profil pour accéder aux fonctionnalités adaptées.
+          </p>
 
         {!verificationEmail && (
           <div className="tabs">
@@ -116,19 +141,22 @@ export default function RegisterPage() {
           </div>
         )}
 
-        {error && (
-          <div className="card" style={{ background: "var(--danger-soft)", marginBottom: "1rem", padding: "0.75rem" }}>
-            {error}
+        {error && <div className="auth-error" role="alert">{error}</div>}
+
+        {verificationEmail && !error && (
+          <div className="auth-info" style={{ marginBottom: "0.9rem" }}>
+            <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-muted)" }}>
+              Vous ne voyez pas l&apos;email ? Vérifiez vos <b>spams / courriers indésirables</b>, puis cliquez sur « Renvoyer le code ».
+            </p>
           </div>
         )}
 
         {verificationEmail && (
           <form onSubmit={handleVerify} style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
-            <div className="card" style={{ background: "var(--primary-soft)", padding: "0.9rem" }}>
+            <div className="auth-info">
               <strong>Vérification de votre adresse email</strong>
               <p style={{ margin: "0.35rem 0 0", fontSize: "0.9rem", color: "var(--text-muted)" }}>
-                Nous avons envoyé un code à <b>{verificationEmail}</b>. Seule une boîte email existante
-                peut le recevoir : saisissez le code pour activer votre compte Prime Job.
+                Nous avons envoyé un code à <b>{verificationEmail}</b>. Saisissez-le pour activer votre compte. Une fois validé, vous serez connecté automatiquement. Vérifiez aussi vos spams/courriers indésirables.
               </p>
               {devCode && (
                 <p style={{ margin: "0.5rem 0 0", fontSize: "0.85rem" }}>
@@ -244,28 +272,54 @@ export default function RegisterPage() {
 
           <div>
             <label className="label">Mot de passe (8 caractères minimum)</label>
-            <input
-              type="password"
-              className="input"
-              required
-              minLength={8}
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
+            <div style={{ position: "relative" }}>
+              <input
+                type={showPassword ? "text" : "password"}
+                className="input"
+                required
+                minLength={8}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                style={{ paddingRight: "2.6rem" }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                style={{ position: "absolute", right: "0.6rem", top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: "0.2rem", display: "inline-flex" }}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+
+          <label style={{ display: "flex", gap: "0.65rem", alignItems: "flex-start", marginTop: "0.85rem", fontSize: "0.9rem", color: "var(--text-muted)" }}>
+            <input
+              type="checkbox"
+              checked={form.accepted_privacy_policy}
+              onChange={(e) => setForm({ ...form, accepted_privacy_policy: e.target.checked })}
+              required
+              style={{ marginTop: "0.2rem", accentColor: "var(--violet)" }}
+            />
+            <span>
+              J&apos;accepte la <Link href="/confidentialite" style={{ color: "var(--primary)", fontWeight: 700 }}>politique de confidentialité</Link> et les règles d&apos;utilisation de Prime Job.
+            </span>
+          </label>
+
+          <button type="submit" className="btn btn-primary" disabled={loading || !form.accepted_privacy_policy}>
             {loading ? "Création..." : "Créer mon compte"}
           </button>
         </form>
         )}
 
-        <p style={{ marginTop: "1.25rem", fontSize: "0.9rem", color: "var(--text-muted)" }}>
+        <p className="auth-switch">
           Déjà inscrit ?{" "}
-          <Link href="/connexion" style={{ color: "var(--primary)", fontWeight: 600 }}>
+          <Link href="/connexion" style={{ color: "var(--primary)", fontWeight: 700 }}>
             Se connecter
           </Link>
         </p>
+        </section>
       </div>
 
       {celebrate && (

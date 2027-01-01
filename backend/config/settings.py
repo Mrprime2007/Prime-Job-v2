@@ -294,6 +294,10 @@ EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND",
     "django.core.mail.backends.smtp.EmailBackend" if SMTP_CONFIGURED else "django.core.mail.backends.console.EmailBackend",
 )
+# Sécurité: en production, ne jamais rester sur le backend console si SMTP est configuré.
+if not DEBUG and SMTP_CONFIGURED and EMAIL_BACKEND.endswith("console.EmailBackend"):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or EMAIL_HOST_USER or "noreply@primejob.cm"
 EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com" if SMTP_CONFIGURED else "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
