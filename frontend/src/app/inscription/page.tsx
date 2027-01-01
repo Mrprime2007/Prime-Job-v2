@@ -81,6 +81,7 @@ export default function RegisterPage() {
       const result = await resendVerificationCode(verificationEmail);
       setDevCode(result.dev_code ?? null);
       setResent(true);
+      setTimeout(() => setResent(false), 30000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible de renvoyer le code.");
     } finally {
