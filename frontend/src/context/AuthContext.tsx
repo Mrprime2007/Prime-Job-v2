@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiFetch, clearTokens, getAccessToken, setTokens } from "@/lib/api";
+import { unregisterPushNotifications } from "@/lib/pushNotifications";
 import { User, UserRole } from "@/types";
 
 export interface RegisterResponse {
@@ -27,6 +28,7 @@ interface AuthContextValue {
     phone?: string;
     company_name?: string;
     business_name?: string;
+    accepted_privacy_policy: boolean;
   }) => Promise<RegisterResponse>;
   verifyEmail: (email: string, code: string) => Promise<User>;
   resendVerificationCode: (email: string) => Promise<{ detail: string; dev_code?: string }>;
@@ -90,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     phone?: string;
     company_name?: string;
     business_name?: string;
+    accepted_privacy_policy: boolean;
   }) => {
     return apiFetch<RegisterResponse>("/auth/register/", {
       method: "POST",
@@ -121,6 +124,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     const refresh =
       typeof window !== "undefined" ? localStorage.getItem("primejob_refresh") : null;
+    try {
+      await unregisterPushNotifications();
+    } catch {
+      // best-effort
+    }
     try {
       if (refresh) {
         await apiFetch("/auth/logout/", {
