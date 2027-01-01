@@ -1,6 +1,7 @@
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .models import DeviceToken, Notification
@@ -44,6 +45,8 @@ class DeviceTokenRegisterView(APIView):
     """Enregistre/active un token FCM pour l'utilisateur connecté."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "user"
 
     def post(self, request):
         serializer = DeviceTokenRegisterSerializer(data=request.data)
@@ -62,7 +65,7 @@ class DeviceTokenRegisterView(APIView):
                 "device_info": device_info,
             },
         )
-        # Désactive les anciens doublons du même user/provider si nécessaire (le token est unique).
+        # Le token est unique: update_or_create le ré-associe à l'utilisateur courant.
         return Response(DeviceTokenSerializer(obj).data, status=status.HTTP_201_CREATED)
 
 
@@ -70,6 +73,8 @@ class DeviceTokenUnregisterView(APIView):
     """Désactive un token FCM (logout appareil / refus notifications)."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "user"
 
     def post(self, request):
         token = (request.data.get("token") or "").strip()
@@ -83,6 +88,8 @@ class DeviceTokenListView(APIView):
     """Liste les tokens appareil actifs de l'utilisateur connecté."""
 
     permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "user"
 
     def get(self, request):
         qs = DeviceToken.objects.filter(user=request.user, is_active=True).order_by("-last_seen_at")
