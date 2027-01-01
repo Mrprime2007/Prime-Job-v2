@@ -48,6 +48,9 @@ INSTALLED_APPS = [
     "moderation",
     "ai_engine",
     "file_storage",
+    "payments",
+    "reviews",
+    "crowd",
 ]
 
 MIDDLEWARE = [
@@ -248,6 +251,7 @@ REST_FRAMEWORK = {
         "auth": "20/minute",
         "ai": "30/minute",
         "ai_public": "15/minute",
+        "payments": "30/minute",
     },
 }
 
@@ -308,3 +312,25 @@ EMAIL_LOGO_URL = os.getenv("EMAIL_LOGO_URL", f"{FRONTEND_URL}/logo.png")
 AI_PROVIDER = os.getenv("AI_PROVIDER", "local")  # local | openai | gemini
 AI_PROVIDER_API_KEY = os.getenv("AI_PROVIDER_API_KEY", "")
 AI_MODEL_NAME = os.getenv("AI_MODEL_NAME", "")
+
+# Notifications push (Firebase Cloud Messaging / FCM)
+# Définir FIREBASE_ENABLED=True et fournir le compte de service via
+# FIREBASE_SERVICE_ACCOUNT_JSON (JSON) ou FIREBASE_SERVICE_ACCOUNT_FILE (chemin local).
+FIREBASE_ENABLED = os.getenv("FIREBASE_ENABLED", "False").lower() in ("true", "1", "yes")
+FIREBASE_SERVICE_ACCOUNT_JSON = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "")
+FIREBASE_SERVICE_ACCOUNT_FILE = os.getenv("FIREBASE_SERVICE_ACCOUNT_FILE", "")
+
+
+# Paiements MeSomb (Mobile Money) - SANDBOX par défaut. Aucune clé en dur.
+# Ne jamais simuler un succès en production. Ne jamais créditer sans vérification effective.
+PAYMENTS_ENABLED = os.getenv("PAYMENTS_ENABLED", "True").lower() in ("true", "1", "yes")
+MESOMB_MODE = os.getenv("MESOMB_MODE", "sandbox").lower()  # sandbox | production
+MESOMB_APPLICATION_KEY = os.getenv("MESOMB_APPLICATION_KEY", "")
+MESOMB_ACCESS_KEY = os.getenv("MESOMB_ACCESS_KEY", "")
+MESOMB_SECRET_KEY = os.getenv("MESOMB_SECRET_KEY", "")
+MESOMB_WEBHOOK_SECRET = os.getenv("MESOMB_WEBHOOK_SECRET", "")
+MESOMB_COLLECT_MODE = os.getenv("MESOMB_COLLECT_MODE", "synchronous").lower()
+MESOMB_WEBHOOK_TOLERANCE_SECONDS = int(os.getenv("MESOMB_WEBHOOK_TOLERANCE_SECONDS", "300"))
+MESOMB_CURRENCY = os.getenv("MESOMB_CURRENCY", "XAF")
+MESOMB_COUNTRY = os.getenv("MESOMB_COUNTRY", "CM")
+

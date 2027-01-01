@@ -1,9 +1,10 @@
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .models import Notification
-from .serializers import NotificationSerializer
+from .models import DeviceToken, Notification
+from .serializers import DeviceTokenRegisterSerializer, DeviceTokenSerializer, NotificationSerializer
 
 
 class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -37,3 +38,52 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
             is_read=True
         )
         return Response({"marked_read": updated})
+
+
+class DeviceTokenRegisterView(APIView):
+    """Enregistre/active un token FCM pour l'utilisateur connecté."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = DeviceTokenRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        token = serializer.validated_data["token"]
+        platform = serializer.validated_data.get("platform") or DeviceToken.Platform.WEB
+        device_info = serializer.validated_data.get("device_info") or {}
+
+        obj, _created = DeviceToken.objects.update_or_create(
+            token=token,
+            defaults={
+                "user": request.user,
+                "platform": platform,
+                "provider": "fcm",
+                "is_active": True,
+                "device_info": device_info,
+            },
+        )
+        # Désactive les anciens doublons du même user/provider si nécessaire (le token est unique).
+        return Response(DeviceTokenSerializer(obj).data, status=status.HTTP_201_CREATED)
+
+
+class DeviceTokenUnregisterView(APIView):
+    """Désactive un token FCM (logout appareil / refus notifications)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        token = (request.data.get("token") or "").strip()
+        if not token:
+            return Response({"detail": "token requis."}, status=status.HTTP_400_BAD_REQUEST)
+        updated = DeviceToken.objects.filter(user=request.user, token=token).update(is_active=False)
+        return Response({"deactivated": updated})
+
+
+class DeviceTokenListView(APIView):
+    """Liste les tokens appareil actifs de l'utilisateur connecté."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        qs = DeviceToken.objects.filter(user=request.user, is_active=True).order_by("-last_seen_at")
+        return Response(DeviceTokenSerializer(qs, many=True).data)

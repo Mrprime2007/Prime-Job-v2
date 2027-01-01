@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+﻿import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./animations.css";
 import { AuthProvider } from "@/context/AuthContext";
@@ -7,6 +7,7 @@ import { Footer } from "@/components/Footer";
 import { PrimeAssistantWidget } from "@/components/PrimeAssistantWidget";
 import { AmbientLayer } from "@/components/AmbientLayer";
 import { IntroSplash } from "@/components/IntroSplash";
+import { PushNotificationsManager } from "@/components/notifications/PushNotificationsManager";
 
 export const metadata: Metadata = {
   title: "Prime Job — Emploi, Stages & Services Professionnels",
@@ -28,8 +29,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#4f46e5" },
-    { media: "(prefers-color-scheme: dark)", color: "#070b14" },
+    { media: "(prefers-color-scheme: light)", color: "#6D28D9" },
+    { media: "(prefers-color-scheme: dark)", color: "#3B0764" },
   ],
 };
 
@@ -40,10 +41,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var m=localStorage.getItem('primejob_theme')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}})();`,
+          }}
+        />
+      </head>
       <body>
         <IntroSplash />
-        <AmbientLayer />
         <AuthProvider>
+          <PushNotificationsManager />
+          <AmbientLayer />
           <Navbar />
           <main style={{ minHeight: "calc(100vh - 210px)" }}>{children}</main>
           <Footer />

@@ -17,13 +17,12 @@ def dispatch_notification(
     link: str = "",
     metadata: dict | None = None,
     send_email: bool = False,
+    send_push: bool = True,
 ):
-    """Crée une notification en base et déclenche optionnellement un email.
+    """Crée une notification en base, puis déclenche optionnellement email/push.
 
-    En développement (``EMAIL_ASYNC=False``), l'email est envoyé de façon
-    synchrone : le backend console affiche immédiatement le message et aucun
-    worker Celery/Redis n'est nécessaire. En production, mettre
-    ``EMAIL_ASYNC=True`` pour déléguer l'envoi au worker Celery.
+    - Email: synchrone en dev (EMAIL_ASYNC=False), Celery si EMAIL_ASYNC=True.
+    - Push: Firebase/FCM si configuré (FIREBASE_ENABLED + service account). Best-effort.
     """
     notif = Notification.objects.create(
         recipient=recipient,
@@ -46,6 +45,25 @@ def dispatch_notification(
                 )
         except Exception:  # pragma: no cover - broker indisponible
             logger.exception("Impossible d'envoyer la notification email à %s", recipient.email)
+
+    if send_push:
+        try:
+            from .push import send_push_to_user
+
+            result = send_push_to_user(
+                user=recipient,
+                title=title,
+                body=message,
+                link=link,
+                data={"notification_id": str(notif.id), **(metadata or {})},
+                notification_type=notification_type,
+            )
+            # Ne loggue que les cas utiles pour éviter le bruit quand Firebase n'est pas configuré.
+            if result.get("sent") or result.get("failed"):
+                logger.info("Push notification %s: %s", notif.id, result)
+        except Exception:
+            logger.exception("Impossible d'envoyer la notification push à l'utilisateur %s", getattr(recipient, "id", None))
+
     return notif
 
 
