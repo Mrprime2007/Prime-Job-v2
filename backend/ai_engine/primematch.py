@@ -15,7 +15,7 @@ concrets. Aucune décision n'est automatisée : le score aide à prioriser.
 import re
 import unicodedata
 
-from .llm_adapter import try_llm_json
+from .llm_adapter import get_last_llm_meta, try_llm_json
 
 # Synonymes et graphies fréquentes rencontrées dans les offres et les profils.
 SKILL_SYNONYMS = {
@@ -580,7 +580,7 @@ def _match_ai_coach(
     return {"message": message, "priorities": priorities}
 
 
-def compute_match_score(candidate_profile, opportunity) -> dict:
+def compute_match_score(candidate_profile, opportunity, include_ai_coach: bool = False) -> dict:
     """Calcule un score PrimeMatch explicable entre un candidat et une opportunité."""
     weights = get_primematch_weights()
 
@@ -753,9 +753,15 @@ def compute_match_score(candidate_profile, opportunity) -> dict:
             "Il ne remplace pas l'évaluation humaine."
         ),
     }
-    ai_coach = _match_ai_coach(
-        opportunity, total_score, verdict, matched_skills, missing_skills, advice, quick_wins
-    )
-    if ai_coach:
-        result["ai_coach"] = ai_coach
+    # IMPORTANT : l'appel Gemini n'est déclenché que pour la vue détaillée d'une offre
+    # (include_ai_coach=True), jamais en boucle dans les sérialiseurs ou la liste des
+    # recommandations (ce qui provoquait des dizaines d'appels HTTP et des timeouts).
+    result["ai_source"] = "local"
+    if include_ai_coach:
+        ai_coach = _match_ai_coach(
+            opportunity, total_score, verdict, matched_skills, missing_skills, advice, quick_wins
+        )
+        if ai_coach:
+            result["ai_coach"] = ai_coach
+            result["ai_source"] = get_last_llm_meta()["ai_source"]
     return result

@@ -6,11 +6,12 @@ from rest_framework.views import APIView
 from rest_framework.throttling import ScopedRateThrottle
 
 from accounts.models import CandidateProfile, UserRole
-from accounts.permissions import IsCandidate, IsRecruiter
+from accounts.permissions import IsAdminRole, IsCandidate, IsRecruiter
 from opportunities.models import Opportunity
 from opportunities.serializers import OpportunitySerializer
-from .geolocation import geocode_city, haversine_km, reverse_geocode
+from .geolocation import geocode_city, haversine_km, network_geolocate, reverse_geocode
 from .job_families import JOB_FAMILIES, list_job_families
+from .llm_adapter import get_last_llm_meta, try_llm_json
 from .primeassistant import generate_role_advice
 from .primecareer import recommend_career_paths
 from .primecoverletter import generate_cover_letter
@@ -41,9 +42,22 @@ def _as_list(value):
     return []
 
 
-def _candidate_context(user):
+def _candidate_context(user, request=None):
     """Retourne le profil candidat et les coordonnées utiles aux générateurs."""
     profile = getattr(user, "candidate_profile", None)
+    avatar = getattr(user, "avatar", None)
+    photo_url = ""
+    if avatar:
+        try:
+            avatar_url = avatar.url
+        except ValueError:
+            avatar_url = ""
+        if avatar_url:
+            photo_url = (
+                request.build_absolute_uri(avatar_url)
+                if request is not None
+                else avatar_url
+            )
     contact = {
         "full_name": user.get_full_name().strip() or user.email,
         "email": user.email,
@@ -51,6 +65,7 @@ def _candidate_context(user):
         "city": getattr(user, "city", ""),
         "portfolio_url": getattr(profile, "portfolio_url", ""),
         "linkedin_url": getattr(profile, "linkedin_url", ""),
+        "photo_url": photo_url,
     }
     return profile, contact
 
@@ -65,7 +80,7 @@ class PrimeMatchOpportunityView(APIView):
         if not opportunity:
             return Response({"detail": "Opportunité introuvable."}, status=status.HTTP_404_NOT_FOUND)
         profile, _ = CandidateProfile.objects.get_or_create(user=request.user)
-        return Response(compute_match_score(profile, opportunity))
+        return Response(compute_match_score(profile, opportunity, include_ai_coach=True))
 
 
 class PrimeMatchRecommendationsView(APIView):
@@ -82,7 +97,7 @@ class PrimeMatchRecommendationsView(APIView):
         )
         scored = []
         for opp in opportunities:
-            match = compute_match_score(profile, opp)
+            match = compute_match_score(profile, opp, include_ai_coach=False)
             scored.append(
                 {
                     "opportunity": OpportunitySerializer(opp, context={"request": request}).data,
@@ -115,7 +130,10 @@ class PrimeCVView(APIView):
         cv_style = request.data.get("cv_style", "")
         opportunity_slug = request.data.get("opportunity_slug")
 
-        profile, contact = _candidate_context(request.user)
+        profile, contact = _candidate_context(request.user, request)
+        include_photo = bool(request.data.get("include_photo"))
+        if not include_photo:
+            contact["photo_url"] = ""
 
         if profile is not None:
             if not headline:
@@ -154,6 +172,7 @@ class PrimeCVView(APIView):
             years_of_experience=getattr(profile, "years_of_experience", None),
             cv_type=cv_type,
             cv_style=cv_style,
+            photo_url=contact.get("photo_url", ""),
         )
         return Response(result)
 
@@ -271,7 +290,7 @@ class PrimeInterviewEvaluateView(APIView):
 
     def post(self, request):
         question = request.data.get("question", "")
-        answer = request.data.get("answer", "")
+        answer = str(request.data.get("answer", "") or "")
         expected_points = request.data.get("expected_points", [])
         if not answer.strip():
             return Response(
@@ -295,12 +314,12 @@ class PrimeSearchView(APIView):
         query = query.strip()
         if not query:
             return Response(
-                {"detail": "Veuillez saisir une requ?te en langage naturel."},
+                {"detail": "Veuillez saisir une requête en langage naturel."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if len(query) > 500:
             return Response(
-                {"detail": "La requ?te est trop longue (500 caract?res max)."},
+                {"detail": "La requête est trop longue (500 caractères max)."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -379,12 +398,12 @@ class PrimeAssistantView(APIView):
             question = str(question)
         question = question.strip()
         if len(question) > 2000:
-            return Response({"detail": "La question est trop longue (2000 caract?res max)."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "La question est trop longue (2000 caractères max)."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(generate_role_advice(request.user, question=question))
 
 
 class GeocodeView(APIView):
-    """Géocodage gratuit d'une ville/adresse via référentiel local + OpenStreetMap Nominatim."""
+    """Géocodage d'une ville/adresse : Google Maps Geocoding API (serveur) puis référentiel local / Nominatim."""
 
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -393,7 +412,7 @@ class GeocodeView(APIView):
     def get(self, request):
         query = request.query_params.get("q", "").strip()
         if not query:
-            return Response({"detail": "Paramètre ?q= requis."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Paramètre « q » requis."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(geocode_city(query))
 
 
@@ -423,3 +442,98 @@ class ReverseGeocodeView(APIView):
         nearby_cities.sort(key=lambda x: x["distance_km"])
         location_info["nearest_hubs"] = nearby_cities[:4]
         return Response(location_info)
+
+
+
+class GeolocateView(APIView):
+    """Géolocalisation réseau (Google Geolocation API côté serveur, sans exposer la clé).
+
+    Repli utile lorsque la géolocalisation GPS du navigateur/WebView est refusée,
+    indisponible ou imprécise. La clé Google Maps reste strictement côté backend.
+    """
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai_public"
+
+    def get(self, request):
+        info = network_geolocate()
+        lat, lon = info.get("latitude"), info.get("longitude")
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+            from .geolocation import CITY_COORDINATES
+
+            nearby = [
+                {"city": c_name, "distance_km": haversine_km(lat, lon, c_lat, c_lon)}
+                for c_lat, c_lon, c_name, _ in CITY_COORDINATES.values()
+            ]
+            nearby.sort(key=lambda x: x["distance_km"])
+            info["nearest_hubs"] = nearby[:4]
+        return Response(info)
+
+
+class AIDiagnosticsView(APIView):
+    """Diagnostic admin : vérifie en direct Gemini (Google AI Studio) et Google Maps.
+
+    Réservé aux administrateurs. Ne renvoie jamais les clés, uniquement leur présence,
+    le modèle réellement utilisé, la latence et l'erreur éventuelle (sans secret).
+    """
+
+    permission_classes = [IsAdminRole]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "ai"
+
+    def get(self, request):
+        from django.conf import settings
+
+        from .llm_adapter import try_llm_json as _try_llm
+
+        api_key = (getattr(settings, "AI_PROVIDER_API_KEY", "") or "").strip()
+        provider = getattr(settings, "AI_PROVIDER", "local")
+        t0 = __import__("time").monotonic()
+        llm_res = _try_llm(
+            "Tu es un test de connectivité. Réponds uniquement avec un objet JSON valide.",
+            'Retourne exactement {"status": "ok", "service": "prime-job-ai"}.',
+            max_tokens=1024,
+        )
+        latency_ms = int((__import__("time").monotonic() - t0) * 1000)
+        meta = get_last_llm_meta()
+        ai_error = meta.get("ai_error")
+        if ai_error and api_key:
+            ai_error = str(ai_error).replace(api_key, "***")
+
+        maps_key = (getattr(settings, "GOOGLE_MAPS_API_KEY", "") or "").strip()
+        maps_info = {
+            "configured": bool(maps_key),
+            "ok": False,
+            "sample_source": None,
+            "detail": "Clé GOOGLE_MAPS_API_KEY non définie : OpenStreetMap + référentiel local actifs (gratuit, fonctionnel).",
+        }
+        if maps_key:
+            sample = geocode_city("Bonapriso, Douala, Cameroun")
+            maps_info["sample_source"] = sample.get("source")
+            maps_info["sample_city"] = sample.get("city")
+            maps_info["ok"] = sample.get("source") == "google_maps"
+            if maps_info["ok"]:
+                maps_info["detail"] = "Google Maps Geocoding API opérationnelle."
+            else:
+                maps_info["detail"] = (
+                    "Clé présente mais Google Geocoding n'a pas répondu (vérifiez Geocoding API + Geolocation API activées "
+                    "et facturation Google Cloud sur la clé). Repli OpenStreetMap actif."
+                )
+
+        return Response(
+            {
+                "ai": {
+                    "provider_setting": provider,
+                    "api_key_configured": bool(api_key),
+                    "configured_model": getattr(settings, "AI_MODEL_NAME", "") or None,
+                    "live_ok": bool(llm_res) and meta.get("ai_source") == "gemini",
+                    "ai_source": meta.get("ai_source"),
+                    "model_used": meta.get("ai_model"),
+                    "latency_ms": latency_ms,
+                    "error": ai_error,
+                    "sample_response": llm_res if isinstance(llm_res, dict) else None,
+                },
+                "google_maps": maps_info,
+            }
+        )

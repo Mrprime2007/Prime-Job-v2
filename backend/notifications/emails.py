@@ -75,7 +75,7 @@ def send_email(
             lines += ["", str(ctx["message"])]
         if ctx.get("cta_url"):
             lines += ["", str(ctx["cta_url"])]
-        lines += ["", "— Prime Job"]
+        lines += ["", "Prime Job"]
         text_body = "\n".join(lines)
 
     try:
@@ -90,7 +90,7 @@ def send_email(
         email.send(fail_silently=False)
         return True
     except Exception:  # pragma: no cover - dépend du backend SMTP
-        logger.exception("Échec de l'envoi de l'email « %s » à %s", subject, recipient_email)
+        logger.exception("Échec de l'envoi de l'email (%s)", subject)
         return False
 
 
@@ -106,7 +106,7 @@ def send_notification_email(
     """Email standard pour une notification applicative."""
     cta_url = _absolute_url(link)
     return send_email(
-        subject=f"Prime Job — {title}",
+        subject=f"Prime Job - {title}",
         recipient_email=recipient_email,
         context={
             "category_label": DEFAULT_CATEGORY_LABELS.get(notification_type, "Notification"),
@@ -120,7 +120,7 @@ def send_notification_email(
 
 def send_password_reset_email(recipient_email: str, code: str) -> bool:
     return send_email(
-        subject="Prime Job — Code de réinitialisation du mot de passe",
+        subject="Prime Job - Code de réinitialisation du mot de passe",
         recipient_email=recipient_email,
         template="emails/password_reset.html",
         context={"code": code},
@@ -135,7 +135,7 @@ def send_password_reset_email(recipient_email: str, code: str) -> bool:
 def send_verification_email(recipient_email: str, code: str, ttl_minutes: int = 10) -> bool:
     """Envoie le code OTP qui prouve que l'adresse email existe réellement."""
     return send_email(
-        subject="Prime Job — Vérifiez votre adresse email",
+        subject="Prime Job - Votre code de vérification",
         recipient_email=recipient_email,
         template="emails/verification_code.html",
         context={
@@ -163,7 +163,7 @@ def send_welcome_email(recipient_email: str, *, full_name: str, role_label: str,
         recipient_email=recipient_email,
         template="emails/welcome.html",
         context={
-            "full_name": full_name or "à vous",
+            "full_name": full_name or "vous",
             "role_label": role_label,
             "highlights": highlights,
             "cta_url": frontend_url("/connexion"),

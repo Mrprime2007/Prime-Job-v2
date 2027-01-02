@@ -66,6 +66,12 @@ class User(AbstractUser):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # Paramètres & confidentialité (modifiables par l'utilisateur)
+    privacy_settings = models.JSONField(default=dict, blank=True)
+    notification_settings = models.JSONField(default=dict, blank=True)
+    accepted_privacy_policy = models.BooleanField(default=False)
+    accepted_privacy_policy_at = models.DateTimeField(null=True, blank=True)
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["first_name", "last_name"]
 
@@ -176,6 +182,12 @@ class CompanyProfile(models.Model):
         blank=True,
         validators=[validate_image_file],
     )
+    cover_image = models.ImageField(
+        upload_to="company_covers/",
+        null=True,
+        blank=True,
+        validators=[validate_image_file],
+    )
     city = models.CharField(max_length=100, default="Douala")
     country = models.CharField(max_length=100, default="Cameroun")
     is_verified = models.BooleanField(default=False, db_index=True)
@@ -220,6 +232,18 @@ class ProviderProfile(models.Model):
     city = models.CharField(max_length=100, default="Yaoundé")
     country = models.CharField(max_length=100, default="Cameroun")
     portfolio_links = models.JSONField(default=list, blank=True)
+    logo = models.ImageField(
+        upload_to="provider_logos/",
+        null=True,
+        blank=True,
+        validators=[validate_image_file],
+    )
+    cover_image = models.ImageField(
+        upload_to="provider_covers/",
+        null=True,
+        blank=True,
+        validators=[validate_image_file],
+    )
     is_verified = models.BooleanField(default=False, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -274,8 +298,19 @@ class EmailVerificationCode(models.Model):
 
     @classmethod
     def create_for_user(cls, user, ttl_minutes=10):
-        """Remplace les codes en cours et retourne (instance, code en clair)."""
-        cls.objects.filter(user=user, is_used=False).update(is_used=True)
+        """Crée un code OTP et retourne (instance, code en clair).
+
+        Conserve les 2 codes précédents non expirés utilisables (3 codes max au
+        total, fenêtre également limitée côté vue) : si l'utilisateur clique sur
+        « Renvoyer » alors que le premier email est en retard, le premier code
+        reste utilisable à son arrivée.
+        """
+        keep_ids = list(
+            cls.objects.filter(user=user, is_used=False)
+            .order_by("-created_at")
+            .values_list("id", flat=True)[:2]
+        )
+        cls.objects.filter(user=user, is_used=False).exclude(id__in=keep_ids).update(is_used=True)
         code = f"{secrets.randbelow(1_000_000):06d}"
         instance = cls.objects.create(
             user=user,

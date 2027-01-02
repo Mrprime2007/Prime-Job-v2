@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Bell,
   Briefcase,
@@ -34,10 +35,49 @@ import {
 
 type AiTab = "cv" | "letter" | "career" | "interview";
 
-export default function CandidateWorkspacePage() {
+type InterviewQuestion = {
+  id: number;
+  category: string;
+  competency?: string;
+  question: string;
+  expected_points: string[];
+  star_focus?: string;
+  follow_up?: string;
+  answer_tips?: string[] | string;
+  target_seconds?: number;
+  difficulty?: string;
+  gemini_tip?: string;
+  gemini_follow_up?: string;
+  gemini_star_focus?: string;
+  gemini_question?: string;
+};
+
+type InterviewAiReview = {
+  personalized_feedback?: string;
+  strengths?: string[];
+  improvements?: string[];
+  model_answer?: string;
+  follow_up_question?: string;
+};
+
+function CandidateWorkspaceInner() {
   const { user, loading: authLoading } = useAuth();
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<"match" | "apps" | "profile" | "ai" | "notifs" | "messages">("match");
   const [aiTab, setAiTab] = useState<AiTab>("cv");
+
+  // Deep-linking (mobile app / shortcuts): /espace/candidat?tab=ai&ai=cv|career|interview|letter
+  useEffect(() => {
+    const requestedTab = searchParams.get("tab");
+    const requestedAi = searchParams.get("ai");
+    if (requestedTab === "match" || requestedTab === "apps" || requestedTab === "profile" || requestedTab === "ai" || requestedTab === "notifs" || requestedTab === "messages") {
+      setTab(requestedTab);
+    }
+    if (requestedAi === "cv" || requestedAi === "letter" || requestedAi === "career" || requestedAi === "interview") {
+      setAiTab(requestedAi);
+      setTab("ai");
+    }
+  }, [searchParams]);
 
   const [recommendations, setRecommendations] = useState<
     Array<{ opportunity: Opportunity; primematch: PrimeMatchBreakdown }>
@@ -59,20 +99,10 @@ export default function CandidateWorkspacePage() {
   const [careerGoal, setCareerGoal] = useState("Full-Stack");
   const [careerResult, setCareerResult] = useState<Record<string, unknown> | null>(null);
   const [interviewRole, setInterviewRole] = useState("Développeur Full-Stack Python / Next.js");
-  const [questions, setQuestions] = useState<
-    Array<{
-      id: number;
-      category: string;
-      competency?: string;
-      question: string;
-      expected_points: string[];
-      star_focus?: string;
-      follow_up?: string;
-      answer_tips?: string[];
-      target_seconds?: number;
-      difficulty?: string;
-    }>
-  >([]);
+  const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
+  const [interviewAiSource, setInterviewAiSource] = useState<string | null>(null);
+  const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [evalLoading, setEvalLoading] = useState(false);
   const [activeQuestion, setActiveQuestion] = useState(0);
   const [answerText, setAnswerText] = useState("");
   const [evalResult, setEvalResult] = useState<Record<string, unknown> | null>(null);
@@ -169,40 +199,46 @@ export default function CandidateWorkspacePage() {
   };
 
   const runGenerateQuestions = async () => {
-    const res = await apiFetch<{
-      questions: Array<{
-        id: number;
-        category: string;
-        competency?: string;
-        question: string;
-        expected_points: string[];
-        star_focus?: string;
-        follow_up?: string;
-        answer_tips?: string[];
-        target_seconds?: number;
-        difficulty?: string;
-      }>;
-    }>("/ai/primeinterview/questions/", {
-      method: "POST",
-      body: JSON.stringify({ role_title: interviewRole }),
-    });
-    setQuestions(res.questions);
-    setActiveQuestion(0);
-    setEvalResult(null);
+    setQuestionsLoading(true);
+    try {
+      const res = await apiFetch<{
+        questions: InterviewQuestion[];
+        ai_source?: string;
+      }>("/ai/primeinterview/questions/", {
+        method: "POST",
+        body: JSON.stringify({ role_title: interviewRole }),
+      });
+      setQuestions(res.questions);
+      setInterviewAiSource(res.ai_source || "local");
+      setActiveQuestion(0);
+      setAnswerText("");
+      setEvalResult(null);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Impossible de générer l'entretien.");
+    } finally {
+      setQuestionsLoading(false);
+    }
   };
 
   const runEvaluateAnswer = async () => {
-    if (!questions.length || !answerText.trim()) return;
-    const current = questions[activeQuestion] || questions[0];
-    const res = await apiFetch<Record<string, unknown>>("/ai/primeinterview/evaluate/", {
-      method: "POST",
-      body: JSON.stringify({
-        question: current.question,
-        answer: answerText,
-        expected_points: current.expected_points,
-      }),
-    });
-    setEvalResult(res);
+    if (!questions.length || !answerText.trim() || evalLoading) return;
+    setEvalLoading(true);
+    try {
+      const current = questions[activeQuestion] || questions[0];
+      const res = await apiFetch<Record<string, unknown>>("/ai/primeinterview/evaluate/", {
+        method: "POST",
+        body: JSON.stringify({
+          question: current.gemini_question || current.question,
+          answer: answerText,
+          expected_points: current.expected_points,
+        }),
+      });
+      setEvalResult(res);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Impossible d'évaluer la réponse.");
+    } finally {
+      setEvalLoading(false);
+    }
   };
 
   const currentQuestion = questions[activeQuestion] || questions[0] || null;
@@ -236,9 +272,10 @@ export default function CandidateWorkspacePage() {
 
   return (
     <div className="container" style={{ paddingTop: "2rem" }}>
-      <div style={{ marginBottom: "1.25rem" }}>
-        <h1 style={{ fontSize: "1.7rem", fontWeight: 800 }}>Espace Candidat — {user.full_name}</h1>
-        <p style={{ color: "var(--text-muted)" }}>{profile?.headline || "Complétez votre profil pour optimiser vos scores PrimeMatch."}</p>
+      <div className="space-banner">
+        <p className="eyebrow">Espace personnel</p>
+        <h1>Espace Candidat — {user.full_name}</h1>
+        <p>{profile?.headline || "Complétez votre profil pour optimiser vos scores PrimeMatch."}</p>
       </div>
 
       <div className="tabs">
@@ -260,6 +297,9 @@ export default function CandidateWorkspacePage() {
         <button className={`tab-btn ${tab === "messages" ? "active" : ""}`} onClick={() => setTab("messages")}>
           <MessageSquare size={14} /> Messagerie
         </button>
+        <Link className="tab-btn" href="/prime-crowd" style={{ textDecoration: "none" }}>
+          PrimeCrowd
+        </Link>
       </div>
 
       {statusMsg && (
@@ -588,8 +628,8 @@ export default function CandidateWorkspacePage() {
               <div>
                 <h3 style={{ fontWeight: 700 }}>PrimeInterview — Entretien structuré</h3>
                 <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: "0.25rem" }}>
-                  Questions comportementales (méthode STAR) et techniques adaptées au métier.
-                  Répondez à une question, puis recevez une grille d&apos;évaluation détaillée.
+                  Questions comportementales (méthode STAR) et techniques adaptées au métier, enrichies par Gemini.
+                  Répondez à une question, puis recevez une grille d&apos;évaluation détaillée et une analyse IA personnalisée.
                 </p>
               </div>
               <input
@@ -598,9 +638,16 @@ export default function CandidateWorkspacePage() {
                 onChange={(e) => setInterviewRole(e.target.value)}
                 placeholder="Poste visé (ex. Community Manager)"
               />
-              <button type="button" onClick={runGenerateQuestions} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-                Générer mon entretien
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                <button type="button" onClick={runGenerateQuestions} className="btn btn-primary" disabled={questionsLoading} style={{ alignSelf: "flex-start" }}>
+                  {questionsLoading ? "Préparation par Gemini..." : "Générer mon entretien"}
+                </button>
+                {interviewAiSource && (
+                  <span className="badge" style={{ background: interviewAiSource === "gemini" ? "var(--primary-soft)" : "transparent", color: interviewAiSource === "gemini" ? "var(--primary)" : "var(--muted)" }}>
+                    {interviewAiSource === "gemini" ? "IA Gemini active" : "Moteur local (IA non connectée)"}
+                  </span>
+                )}
+              </div>
 
               {questions.length > 0 && (
                 <>
@@ -627,19 +674,37 @@ export default function CandidateWorkspacePage() {
 
                   {currentQuestion && (
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-                      <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>{currentQuestion.question}</div>
+                      <div style={{ fontSize: "0.95rem", fontWeight: 600 }}>{currentQuestion.gemini_question || currentQuestion.question}</div>
+                      {currentQuestion.gemini_question && (
+                        <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>
+                          Question de base : {currentQuestion.question}
+                        </div>
+                      )}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", fontSize: "0.75rem", color: "var(--muted)" }}>
                         {currentQuestion.competency && <span className="badge">Compétence : {currentQuestion.competency}</span>}
-                        {currentQuestion.star_focus && <span className="badge">STAR : {currentQuestion.star_focus}</span>}
+                        {(currentQuestion.gemini_star_focus || currentQuestion.star_focus) && (
+                          <span className="badge">STAR : {currentQuestion.gemini_star_focus || currentQuestion.star_focus}</span>
+                        )}
                         {currentQuestion.target_seconds && <span className="badge">≈ {Math.round(currentQuestion.target_seconds / 60)} min</span>}
                         {currentQuestion.difficulty && <span className="badge">Difficulté : {currentQuestion.difficulty}</span>}
                       </div>
                       <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
                         <strong>Points attendus :</strong> {currentQuestion.expected_points.join(" · ")}
                       </div>
-                      {currentQuestion.answer_tips && currentQuestion.answer_tips.length > 0 && (
+                      {currentQuestion.gemini_tip && (
+                        <div style={{ fontSize: "0.83rem", background: "var(--primary-soft)", color: "var(--text)", padding: "0.6rem 0.75rem", borderRadius: "10px" }}>
+                          <strong style={{ color: "var(--primary)" }}>Conseil Gemini : </strong>
+                          {currentQuestion.gemini_tip}
+                          {currentQuestion.gemini_follow_up ? (
+                            <div style={{ marginTop: "0.3rem", fontSize: "0.78rem", color: "var(--muted)" }}>
+                              <strong>Relance probable :</strong> {currentQuestion.gemini_follow_up}
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                      {!currentQuestion.gemini_tip && currentQuestion.answer_tips && (
                         <ul style={{ fontSize: "0.8rem", color: "var(--muted)", paddingLeft: "1.1rem", display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                          {currentQuestion.answer_tips.map((tip) => (
+                          {(Array.isArray(currentQuestion.answer_tips) ? currentQuestion.answer_tips : [currentQuestion.answer_tips]).map((tip) => (
                             <li key={tip}>{tip}</li>
                           ))}
                         </ul>
@@ -651,8 +716,8 @@ export default function CandidateWorkspacePage() {
                         value={answerText}
                         onChange={(e) => setAnswerText(e.target.value)}
                       />
-                      <button type="button" onClick={runEvaluateAnswer} className="btn btn-accent" style={{ alignSelf: "flex-start" }}>
-                        Évaluer ma réponse
+                      <button type="button" onClick={runEvaluateAnswer} className="btn btn-accent" disabled={evalLoading || !answerText.trim()} style={{ alignSelf: "flex-start" }}>
+                        {evalLoading ? "Analyse Gemini de votre réponse..." : "Évaluer ma réponse"}
                       </button>
                     </div>
                   )}
@@ -720,6 +785,33 @@ export default function CandidateWorkspacePage() {
                     </div>
                   )}
 
+                  {(() => {
+                    const review = evalResult.ai_review as InterviewAiReview | undefined;
+                    if (!review) return null;
+                    return (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem", background: "var(--surface, #fff)", border: "1px solid var(--primary)", borderRadius: "12px", padding: "0.85rem" }}>
+                        <span className="badge" style={{ alignSelf: "flex-start", background: "var(--primary-soft)", color: "var(--primary)" }}>
+                          Analyse personnalisée Gemini
+                        </span>
+                        {review.personalized_feedback && (
+                          <p style={{ margin: 0, fontSize: "0.86rem", lineHeight: 1.5 }}>{review.personalized_feedback}</p>
+                        )}
+                        {review.model_answer && (
+                          <div style={{ fontSize: "0.84rem" }}>
+                            <strong>Exemple de réponse STAR améliorée (à partir de tes faits) :</strong>
+                            <p style={{ margin: "0.3rem 0 0", color: "var(--text-muted)", lineHeight: 1.55 }}>{review.model_answer}</p>
+                          </div>
+                        )}
+                        {review.follow_up_question && (
+                          <div style={{ fontSize: "0.83rem" }}>
+                            <strong>Question de relance du recruteur :</strong>{" "}
+                            <span style={{ color: "var(--text-muted)" }}>{review.follow_up_question}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {evalOutline.length > 0 && (
                     <div style={{ fontSize: "0.82rem" }}>
                       <strong>Plan de réponse modèle</strong>
@@ -746,5 +838,13 @@ export default function CandidateWorkspacePage() {
 
       {tab === "messages" && <MessagingWorkspace />}
     </div>
+  );
+}
+
+export default function CandidateWorkspacePage() {
+  return (
+    <Suspense fallback={<div className="container" style={{ paddingTop: "2rem" }}>Chargement...</div>}>
+      <CandidateWorkspaceInner />
+    </Suspense>
   );
 }

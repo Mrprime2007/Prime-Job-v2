@@ -13,6 +13,7 @@ export default function OpportunityDetailPage() {
   const { user } = useAuth();
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
   const [match, setMatch] = useState<PrimeMatchBreakdown | null>(null);
+  const [matchLoading, setMatchLoading] = useState(false);
   const [coverLetter, setCoverLetter] = useState("");
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [extraDocument, setExtraDocument] = useState<File | null>(null);
@@ -45,9 +46,19 @@ export default function OpportunityDetailPage() {
 
   useEffect(() => {
     if (!slug || user?.role !== "CANDIDAT") return;
+    let active = true;
+    setMatchLoading(true);
     apiFetch<PrimeMatchBreakdown>(`/ai/primematch/${slug}/`)
-      .then(setMatch)
-      .catch(() => {});
+      .then((res) => {
+        if (active) setMatch(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setMatchLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [slug, user]);
 
   const handleApply = async (e: FormEvent) => {
@@ -102,7 +113,7 @@ export default function OpportunityDetailPage() {
   if (loading) {
     return (
       <div className="container" style={{ paddingTop: "2rem" }}>
-        <div className="card">Chargement de l&apos;opportunit?...</div>
+        <div className="card">Chargement de l&apos;opportunité...</div>
       </div>
     );
   }
@@ -112,13 +123,13 @@ export default function OpportunityDetailPage() {
       <div className="container" style={{ paddingTop: "2rem", maxWidth: "760px" }}>
         <div className="card" style={{ textAlign: "center" }}>
           <h1 style={{ fontSize: "1.2rem", fontWeight: 800, marginBottom: "0.5rem" }}>
-            Opportunit? introuvable
+            Opportunité introuvable
           </h1>
           <p style={{ color: "var(--text-muted)", marginBottom: "1rem" }}>
-            {loadError || "Cette offre n'est pas disponible ou a ?t? retir?e."}
+            {loadError || "Cette offre n'est pas disponible ou a été retirée."}
           </p>
           <Link href="/opportunites" className="btn btn-primary">
-            Voir les opportunit?s
+            Voir les opportunités
           </Link>
         </div>
       </div>
@@ -129,7 +140,7 @@ export default function OpportunityDetailPage() {
     <div className="container" style={{ paddingTop: "2rem" }}>
       <div className="grid grid-3" style={{ alignItems: "start" }}>
         <div style={{ gridColumn: "span 2", display: "flex", flexDirection: "column", gap: "1.25rem" }}>
-          <div className="card">
+          <div className="card card-accent-top">
             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 <span className="badge badge-blue">{opportunity.opportunity_type}</span>
@@ -143,7 +154,7 @@ export default function OpportunityDetailPage() {
               )}
             </div>
 
-            <h1 style={{ fontSize: "1.75rem", fontWeight: 800, marginTop: "0.75rem" }}>
+            <h1 className="page-title" style={{ marginTop: "0.75rem" }}>
               {opportunity.title}
             </h1>
 
@@ -309,10 +320,24 @@ export default function OpportunityDetailPage() {
             </div>
           )}
 
+          {!match && matchLoading && (
+            <div className="card" style={{ fontSize: "0.86rem", color: "var(--text-muted)" }}>
+              <Sparkles size={15} style={{ verticalAlign: "middle", marginRight: 6 }} />
+              Analyse PrimeMatch et conseil du coach Gemini en cours...
+            </div>
+          )}
+
           {match && (
             <div className="card" style={{ borderColor: "var(--primary)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontWeight: 800, color: "var(--primary-dark)" }}>
-                <Sparkles size={18} /> PrimeMatch : {match.total_score}%
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontWeight: 800, color: "var(--primary-dark)" }}>
+                  <Sparkles size={18} /> PrimeMatch : {match.total_score}%
+                </div>
+                {match.ai_source === "gemini" && (
+                  <span className="badge" style={{ background: "var(--primary-soft)", color: "var(--primary)" }}>
+                    Coach Gemini actif
+                  </span>
+                )}
               </div>
               <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", margin: "0.4rem 0 0.85rem" }}>
                 {match.verdict}

@@ -294,7 +294,7 @@ EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND",
     "django.core.mail.backends.smtp.EmailBackend" if SMTP_CONFIGURED else "django.core.mail.backends.console.EmailBackend",
 )
-# Sécurité: en production, ne jamais rester sur le backend console si SMTP est configuré.
+# Sécurité : en production, ne jamais rester sur le backend console si SMTP est configuré.
 if not DEBUG and SMTP_CONFIGURED and EMAIL_BACKEND.endswith("console.EmailBackend"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
@@ -304,18 +304,40 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("true", "1", "yes")
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
 EMAIL_VERIFICATION_TTL_MINUTES = int(os.getenv("EMAIL_VERIFICATION_TTL_MINUTES", "10"))
+EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Prime Job")
+
+# Délivrabilité Gmail : l'en-tête From doit correspondre au compte SMTP authentifié
+# (ou à un alias "Envoyer en tant que" vérifié). Sinon DMARC/SPF échouent et Gmail
+# place le message en spam ou le rejette.
+_allow_custom_from = os.getenv("EMAIL_ALLOW_CUSTOM_FROM", "False").lower() in ("true", "1", "yes")
+if (
+    SMTP_CONFIGURED
+    and EMAIL_HOST_USER
+    and not _allow_custom_from
+    and ("gmail.com" in (EMAIL_HOST or "").lower() or EMAIL_HOST_USER.lower().endswith("@gmail.com"))
+):
+    DEFAULT_FROM_EMAIL = f"{EMAIL_FROM_NAME} <{EMAIL_HOST_USER}>"
+
 # En développement, l'email est envoyé en synchrone (backend console).
 # En production, passer EMAIL_ASYNC=True pour utiliser le worker Celery.
 EMAIL_ASYNC = os.getenv("EMAIL_ASYNC", "False").lower() in ("true", "1", "yes")
 
 # URL publique du frontend (liens et logo dans les emails)
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
-EMAIL_LOGO_URL = os.getenv("EMAIL_LOGO_URL", f"{FRONTEND_URL}/logo.png")
+_default_logo_url = f"{FRONTEND_URL}/logo.png"
+if not DEBUG and "localhost" in FRONTEND_URL:
+    _default_logo_url = "https://prime-job-frontend.vercel.app/logo.png"
+EMAIL_LOGO_URL = os.getenv("EMAIL_LOGO_URL", _default_logo_url)
 
 # Configuration IA hybride
 AI_PROVIDER = os.getenv("AI_PROVIDER", "local")  # local | openai | gemini
 AI_PROVIDER_API_KEY = os.getenv("AI_PROVIDER_API_KEY", "")
 AI_MODEL_NAME = os.getenv("AI_MODEL_NAME", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+
+# Google Maps Platform (Geocoding API / Geolocation API) - clé serveur uniquement.
+# La clé n'est jamais exposée au navigateur : les appels passent par /api/v1/ai/.
+GOOGLE_MAPS_API_KEY = os.getenv("GOOGLE_MAPS_API_KEY", "") or os.getenv("GOOGLE_GEOLOCATION_API_KEY", "")
 
 # Notifications push (Firebase Cloud Messaging / FCM)
 # Définir FIREBASE_ENABLED=True et fournir le compte de service via

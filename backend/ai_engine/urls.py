@@ -1,6 +1,8 @@
 from django.urls import path
 
 from .views import (
+    AIDiagnosticsView,
+    GeolocateView,
     GeocodeView,
     JobFamilyListView,
     PrimeAssistantView,
@@ -27,5 +29,7 @@ urlpatterns = [
     path("primesearch/", PrimeSearchView.as_view(), name="ai-primesearch"),
     path("assistant/", PrimeAssistantView.as_view(), name="ai-assistant"),
     path("geocode/", GeocodeView.as_view(), name="ai-geocode"),
+    path("geolocate/", GeolocateView.as_view(), name="ai-geolocate"),
+    path("diagnostics/", AIDiagnosticsView.as_view(), name="ai-diagnostics"),
     path("reverse-geocode/", ReverseGeocodeView.as_view(), name="ai-reverse-geocode"),
 ]

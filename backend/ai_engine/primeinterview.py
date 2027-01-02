@@ -15,7 +15,7 @@ import re
 import unicodedata
 
 from .job_families import detect_job_family, family_id_for, get_job_family
-from .llm_adapter import try_llm_json
+from .llm_adapter import get_last_llm_meta, try_llm_json
 
 
 def _normalize(text: str) -> str:
@@ -579,9 +579,16 @@ def generate_interview_questions(role_title: str, opportunity=None, level: str =
     # Gemini enrichit les questions deterministes sans jamais remplacer le
     # contrat de réponse (method, job_family, grille STAR, etc.).
     llm_res = try_llm_json(
-        "Tu es PrimeInterview, coach d'entretien structuré. Retourne un JSON "
-        "{questions: [{question, answer_tips, follow_up, star_focus}]}.",
-        f"Poste: {role_title}, Entreprise: {company}, Niveau: {level}, Compétences: {skills}",
+        "Tu es PrimeInterview, coach d'entretien senior francophone. Pour chaque question du poste, "
+        "propose une variante adaptée au contexte réel (question), des conseils de réponse STAR concrets "
+        "(answer_tips), une question de relance du recruteur (follow_up) et l'angle STAR clé (star_focus). "
+        "Retourne UNIQUEMENT un JSON {questions: [{question, answer_tips, follow_up, star_focus}]}.",
+        f"Poste: {role_title}, Entreprise: {company or 'non précisée'}, Niveau: {level}, "
+        f"Famille: {family['label']}, Compétences clés: {', '.join(skills) or family.get('competencies', [])[:6]}. "
+        f"Nombre de questions à traiter: {min(len(questions), 10)}. Traite uniquement ces "
+        f"{min(len(questions), 10)} premières questions dans l'ordre : "
+        + " | ".join(q["question"][:90] for q in questions[:10]),
+        max_tokens=6144,
     )
     if llm_res and isinstance(llm_res.get("questions"), list):
         for index, entry in enumerate(llm_res["questions"][: len(questions)]):
@@ -593,9 +600,16 @@ def generate_interview_questions(role_title: str, opportunity=None, level: str =
                 ("star_focus", "gemini_star_focus"),
             ):
                 value = entry.get(source_key)
+                if isinstance(value, list):
+                    value = " ; ".join(str(v).strip() for v in value if str(v).strip())
                 if isinstance(value, str) and value.strip():
                     questions[index][target_key] = value.strip()
+            if isinstance(entry, dict) and isinstance(entry.get("question"), str) and entry["question"].strip():
+                # Variante personnalisée proposée par Gemini à partir de l'entreprise/poste
+                questions[index]["gemini_question"] = entry["question"].strip()
 
+    payload["ai_source"] = get_last_llm_meta()["ai_source"] if llm_res else "local"
+    payload["ai_model"] = get_last_llm_meta().get("ai_model") if llm_res else None
     return payload
 
 
@@ -764,7 +778,7 @@ def evaluate_interview_answer(question: str, answer: str, expected_points: list 
             "Terminez par la leçon apprise : ce que vous feriez différemment aujourd'hui."
         )
 
-    return {
+    result = {
         "overall_score": overall,
         "score_label": score_label,
         "criteria": {
@@ -787,3 +801,53 @@ def evaluate_interview_answer(question: str, answer: str, expected_points: list 
             "Entraînez-vous à voix haute en 90 secondes, puis réévaluez.",
         ],
     }
+
+    # Analyse sémantique par Gemini : feedback personnalisé sur le contenu réel de
+    # la réponse, exemple STAR amélioré (sans faits inventés) et question de relance.
+    result["ai_source"] = "local"
+    if len(words) >= 4:
+        points_txt = ", ".join(str(p) for p in expected_points[:8]) if expected_points else "non précisés"
+        llm_eval = try_llm_json(
+            (
+                "Tu es un recruteur senior et coach d'entretien francophone sur Prime Job. "
+                "Tu évalues la réponse RÉELLE du candidat (pas une réponse générique). "
+                "Règles : ne sois pas complaisant si la réponse est vague ou hors sujet ; cite des éléments précis de sa réponse ; "
+                "n'invente AUCUN chiffre, diplôme ou expérience dans la réponse modèle — structure et valorise uniquement ce que le candidat a donné "
+                "(si un chiffre manque, écris [à chiffrer] à l'endroit utile). "
+                "Retourne uniquement un JSON avec : personalized_feedback (string, 3 phrases d'analyse directe et utile), "
+                "strengths (liste de 2 à 3 points forts réellement présents dans sa réponse, ou liste vide si aucun), "
+                "improvements (liste de 2 à 4 conseils concrets et spécifiques à corriger), "
+                "model_answer (string : une version STAR améliorée, fluide et crédible, de SA réponse en 120 mots max), "
+                "follow_up_question (string : une question de relance difficile mais réaliste qu'un recruteur poserait sur SA réponse)."
+            ),
+            f"Question d'entretien : {question}\nPoints attendus : {points_txt}\n"
+            f"Réponse du candidat (score grille STAR indicatif {overall}/100) : {clean_answer[:3000]}",
+            max_tokens=1800,
+        )
+        meta = get_last_llm_meta()
+        if isinstance(llm_eval, dict) and meta["ai_source"] in ("gemini", "openai"):
+            def _clean_list(val, n):
+                if not isinstance(val, list):
+                    return []
+                out = []
+                for x in val:
+                    txt = str(x or "").strip()
+                    if txt and txt not in out:
+                        out.append(txt)
+                return out[:n]
+
+            ai_strengths = _clean_list(llm_eval.get("strengths"), 3)
+            ai_improvements = _clean_list(llm_eval.get("improvements"), 4)
+            result["ai_review"] = {
+                "personalized_feedback": str(llm_eval.get("personalized_feedback") or "").strip(),
+                "strengths": ai_strengths,
+                "improvements": ai_improvements,
+                "model_answer": str(llm_eval.get("model_answer") or "").strip(),
+                "follow_up_question": str(llm_eval.get("follow_up_question") or "").strip(),
+            }
+            # Mettre en avant les conseils IA les plus pertinents dans la liste principale
+            merged = ai_improvements + [i for i in result["improvements"] if i not in ai_improvements]
+            result["improvements"] = merged[:6]
+            result["ai_source"] = meta["ai_source"]
+            result["ai_model"] = meta.get("ai_model")
+    return result

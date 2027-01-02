@@ -45,8 +45,10 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
   const [cvStyle, setCvStyle] = useState("moderne");
   const [opportunitySlug, setOpportunitySlug] = useState("");
   const [rawText, setRawText] = useState("");
+  const [includePhoto, setIncludePhoto] = useState(false);
   const [result, setResult] = useState<PrimeCVResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -80,6 +82,7 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
           cv_type: cvType || undefined,
           cv_style: cvStyle || undefined,
           opportunity_slug: opportunitySlug || undefined,
+          include_photo: includePhoto,
         }),
       });
       setResult(res);
@@ -87,6 +90,122 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
       setError(err instanceof Error ? err.message : "Erreur lors de la génération du CV.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const buildCvPdfBlob = async (): Promise<Blob> => {
+    if (!result) throw new Error("Aucun CV généré.");
+    const { jsPDF } = await import("jspdf");
+    const doc = result.cv_document;
+      const pdf = new jsPDF({ unit: "pt", format: "a4" });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 40;
+      const maxW = pageW - margin * 2;
+      let y = margin;
+
+      const ensure = (need = 14) => {
+        if (y + need > pageH - margin) {
+          pdf.addPage();
+          y = margin;
+        }
+      };
+      const write = (text: string, opts?: { size?: number; bold?: boolean; color?: [number, number, number]; gap?: number; indent?: number }) => {
+        const size = opts?.size ?? 10;
+        const gap = opts?.gap ?? 4;
+        const indent = opts?.indent ?? 0;
+        pdf.setFont("helvetica", opts?.bold ? "bold" : "normal");
+        pdf.setFontSize(size);
+        if (opts?.color) pdf.setTextColor(opts.color[0], opts.color[1], opts.color[2]);
+        else pdf.setTextColor(30, 30, 30);
+        const lines = pdf.splitTextToSize(text || "", maxW - indent) as string[];
+        lines.forEach((line) => {
+          ensure(size + 2);
+          pdf.text(line, margin + indent, y);
+          y += size + 2;
+        });
+        y += gap;
+      };
+
+      write(doc.full_name || "Prénom Nom", { size: 18, bold: true, color: [76, 29, 149], gap: 2 });
+      write(doc.headline || "", { size: 11, bold: true, color: [109, 40, 217], gap: 4 });
+      const contact = [doc.contact.email, doc.contact.phone, doc.contact.city, doc.contact.linkedin_url, doc.contact.portfolio_url].filter(Boolean).join(" | ");
+      if (contact) write(contact, { size: 9, color: [90, 90, 90], gap: 8 });
+      pdf.setDrawColor(109, 40, 217);
+      pdf.line(margin, y, pageW - margin, y);
+      y += 10;
+
+      doc.sections.forEach((section) => {
+        ensure(28);
+        write(section.title.toUpperCase(), { size: 10.5, bold: true, color: [76, 29, 149], gap: 4 });
+        if (section.type === "profil" && section.content) write(section.content, { size: 9.5, gap: 6 });
+        if (section.type === "competences") {
+          section.groups?.forEach((g) => write(`${g.label} : ${g.items.join(" • ")}`, { size: 9.5, gap: 3 }));
+          y += 3;
+        }
+        if (section.type === "experiences") {
+          section.items?.forEach((item: any) => {
+            if (!item || !("bullets" in item)) return;
+            const head = [item.title, item.company].filter(Boolean).join(" — ");
+            const period = item.period ? ` (${item.period})` : "";
+            if (head || period) write(`${head}${period}`, { size: 9.8, bold: true, gap: 2 });
+            (item.bullets || []).forEach((b: string) => write(`• ${b}`, { size: 9.3, gap: 2, indent: 10 }));
+            y += 2;
+          });
+        }
+        if (section.type === "formation") {
+          section.items?.forEach((item: any) => {
+            if (!item || !("degree" in item)) return;
+            const line = [item.degree, item.school, item.year].filter(Boolean).join(" — ");
+            if (line) write(line, { size: 9.5, gap: 3 });
+          });
+          y += 2;
+        }
+        if (section.type === "langues") {
+          const vals = (section.items || []).map((v: any) => (typeof v === "string" ? v : "")).filter(Boolean);
+          if (vals.length) write(vals.join(" • "), { size: 9.5, gap: 4 });
+        }
+        if (section.type === "video") {
+          (section.items || []).forEach((v: any) => { if (typeof v === "string" && v) write(`• ${v}`, { size: 9.2, gap: 2, indent: 8 }); });
+        }
+        y += 4;
+      });
+
+    return pdf.output("blob");
+  };
+
+  const saveToProfile = async () => {
+    if (!result) return;
+    setSavingProfile(true);
+    setNotice(null);
+    try {
+      const blob = await buildCvPdfBlob();
+      const form = new FormData();
+      form.append("cv_file", blob, `${fileName}.pdf`);
+      await apiFetch("/auth/profile/candidate/", { method: "PATCH", body: form });
+      setNotice("CV enregistré dans votre profil (PDF). Vous pouvez aussi le télécharger ci-dessous.");
+    } catch (err) {
+      setNotice(err instanceof Error ? `Enregistrement impossible : ${err.message}` : "Enregistrement impossible.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const downloadPdf = async () => {
+    if (!result) return;
+    try {
+      const blob = await buildCvPdfBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${fileName}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      setNotice("CV téléchargé en PDF (avec les textes optimisés par Gemini).");
+    } catch (err) {
+      setNotice(err instanceof Error ? `Téléchargement PDF impossible : ${err.message}` : "Téléchargement PDF impossible.");
     }
   };
 
@@ -104,7 +223,7 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
 
   const downloadHtml = () => {
     if (!result) return;
-    downloadHtmlFile(`${fileName}.html`, cvDocumentToHtml(result.cv_document));
+    downloadHtmlFile(`${fileName}.html`, cvDocumentToHtml(result.cv_document, includePhoto));
     setNotice("CV téléchargé au format HTML imprimable.");
   };
 
@@ -115,7 +234,7 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
       setNotice("Autorisez les fenêtres surgissantes pour imprimer.");
       return;
     }
-    win.document.write(cvDocumentToHtml(result.cv_document));
+    win.document.write(cvDocumentToHtml(result.cv_document, includePhoto));
     win.document.close();
     win.focus();
     win.print();
@@ -231,6 +350,13 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
           </div>
         </div>
 
+        <label style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start", fontSize: "0.86rem", color: "var(--text-muted)", cursor: "pointer" }}>
+          <input type="checkbox" checked={includePhoto} onChange={(e) => setIncludePhoto(e.target.checked)} style={{ marginTop: 3 }} />
+          <span>
+            Inclure ma photo de profil (si disponible). {cvStyle === "ats" ? "La photo est masquée automatiquement pour le modèle ATS." : "Recommandé uniquement si l'offre le demande."}
+          </span>
+        </label>
+
         <div>
           <label className="label">Éléments à intégrer (optionnel)</label>
           <textarea
@@ -244,7 +370,7 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
 
         <button type="button" onClick={generate} className="btn btn-primary" disabled={loading}>
           {loading ? <Loader2 size={16} className="spin" /> : <Wand2 size={16} />}
-          <span>{loading ? "Génération..." : "Générer mon CV ciblé"}</span>
+          <span>{loading ? "Rédaction par Gemini en cours..." : "Générer mon CV ciblé"}</span>
         </button>
 
         {error && (
@@ -295,7 +421,31 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
                 </div>
               </div>
 
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.6rem", flexWrap: "wrap" }}>
+                <span
+                  className="badge"
+                  style={{
+                    background: result.ai_source === "gemini" ? "var(--primary-soft)" : "transparent",
+                    color: result.ai_source === "gemini" ? "var(--primary)" : "var(--text-muted)",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  {result.ai_source === "gemini"
+                    ? `Optimisé par Gemini${result.ai_model ? ` (${result.ai_model})` : ""}`
+                    : "Optimisation par le moteur local (Gemini non utilisé sur cette génération)"}
+                </span>
+              </div>
+
               <div className="doc-actions">
+                <button type="button" className="btn btn-primary btn-sm" onClick={downloadPdf}>
+                  <Download size={14} /> Télécharger PDF
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={printCv}>
+                  <Printer size={14} /> Imprimer / PDF
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={saveToProfile} disabled={savingProfile}>
+                  {savingProfile ? <Loader2 size={14} className="spin" /> : <Download size={14} />} {savingProfile ? "Enregistrement..." : "Enregistrer dans mon profil (PDF)"}
+                </button>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={copyCv}>
                   <Copy size={14} /> Copier
                 </button>
@@ -305,13 +455,10 @@ export function PrimeCVWorkspace({ families, cvTypes, cvStyles, opportunities, p
                 <button type="button" className="btn btn-secondary btn-sm" onClick={downloadHtml}>
                   <Download size={14} /> Imprimable (.html)
                 </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={printCv}>
-                  <Printer size={14} /> Imprimer / PDF
-                </button>
               </div>
             </div>
 
-            <CVDocumentPreview doc={result.cv_document} />
+            <CVDocumentPreview doc={result.cv_document} showPhoto={includePhoto} />
 
             {(result.recommendations.length > 0 ||
               result.tailoring_tips.length > 0 ||

@@ -4,10 +4,11 @@
   <h1 style="margin:0 0 12px;font-size:22px;color:#1f2333;">Vérification de votre adresse email</h1>
   <p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#3c4254;">
     Pour activer votre compte Prime Job, saisissez le code ci-dessous dans l'application.
-    Ce code prouve que l'adresse <strong>{{ recipient_email|default:"que vous avez indiquée" }}</strong> existe et vous appartient.
+    Ce code confirme que l'adresse <strong>{{ recipient_email|default:"indiquée" }}</strong> vous appartient.
   </p>
-  <div style="margin:0 0 20px;padding:18px 24px;text-align:center;border:1px dashed #c7c9f2;border-radius:14px;background:#f2f1ff;">
-    <span style="font-size:30px;font-weight:700;letter-spacing:0.32em;color:#4f46e5;">{{ code }}</span>
+  <div style="margin:0 0 20px;padding:18px 24px;text-align:center;border:1px dashed #c4b5fd;border-radius:14px;background:#f5f3ff;">
+    <span style="font-size:30px;font-weight:700;letter-spacing:0.32em;color:#6D28D9;">{{ code }}</span>
   </div>
-  <p style="margin:0 0 6px;font-size:14px;color:#3c4254;">Ce code expire dans {{ ttl_minutes }} minutes. Si vous n'êtes pas à l'origine de cette inscription, ignorez simplement cet email.</p>
+  <p style="margin:0 0 6px;font-size:14px;color:#3c4254;">Ce code expire dans {{ ttl_minutes }} minutes. Si vous avez demandé un nouveau code, les codes récents restent valables jusqu'à expiration.</p>
+  <p style="margin:0;font-size:14px;color:#3c4254;">Si vous n'êtes pas à l'origine de cette inscription, ignorez simplement cet email.</p>
 {% endblock %}

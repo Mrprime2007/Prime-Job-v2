@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { CheckCircle2, Eye, EyeOff, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { SignupCelebration } from "@/components/SignupCelebration";
@@ -31,6 +31,18 @@ export default function RegisterPage() {
   const [devCode, setDevCode] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [celebrate, setCelebrate] = useState<{ name: string; role: UserRole; href: string } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const emailParam = (params.get("email") || "").trim();
+    if (emailParam) {
+      setForm((prev) => ({ ...prev, email: emailParam }));
+      if (params.get("verify") === "1") {
+        setVerificationEmail(emailParam);
+      }
+    }
+  }, []);
 
   const hrefForRole = (userRole: UserRole) =>
     userRole === "RECRUTEUR"
@@ -147,7 +159,7 @@ export default function RegisterPage() {
         {verificationEmail && !error && (
           <div className="auth-info" style={{ marginBottom: "0.9rem" }}>
             <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--text-muted)" }}>
-              Vous ne voyez pas l&apos;email ? Vérifiez vos <b>spams / courriers indésirables</b>, puis cliquez sur « Renvoyer le code ».
+              Vous ne voyez pas l&apos;email ? Vérifiez vos <b>spams / courriers indésirables</b> (et l&apos;onglet <b>Promotions</b> sur Gmail). Cherchez « Prime Job - Votre code de vérification ».
             </p>
           </div>
         )}
@@ -188,6 +200,28 @@ export default function RegisterPage() {
               onClick={handleResend}
             >
               {resent ? "Code renvoyé" : "Renvoyer le code"}
+            </button>
+            {resent && (
+              <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-muted)" }}>
+                Renvoi demandé. Les codes récents encore valides sont acceptés : si un premier email arrive avec un peu de retard, son code fonctionne aussi.
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ background: "transparent", border: "none", textDecoration: "underline", color: "var(--text-muted)" }}
+              disabled={loading}
+              onClick={() => {
+                setVerificationEmail(null);
+                setCode("");
+                setError(null);
+                setResent(false);
+                if (typeof window !== "undefined") {
+                  window.history.replaceState(null, "", "/inscription");
+                }
+              }}
+            >
+              Modifier l&apos;adresse email / Retour
             </button>
           </form>
         )}

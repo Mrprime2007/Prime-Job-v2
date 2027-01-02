@@ -1,8 +1,11 @@
 from django.conf import settings
+from django.db.models import F
+from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import APIException
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.throttling import ScopedRateThrottle
@@ -32,6 +35,7 @@ from .serializers import (
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     PrimeTokenObtainPairSerializer,
+    send_fresh_verification_code,
     ProviderProfileSerializer,
     RegisterSerializer,
     SkillSerializer,
@@ -42,21 +46,19 @@ User = get_user_model()
 
 
 def _welcome_highlights(user):
-    """Messages d'accueil affichés après la vérification de l'email."""
     return {
         UserRole.CANDIDAT: [
-            "Complétez votre profil et importez votre CV.",
-            "Recevez des recommandations PrimeMatch personnalisées.",
-            "Échangez directement avec les recruteurs via la messagerie.",
+            "Complétez votre profil et votre CV avec PrimeCV.",
+            "Postulez aux offres d'emploi et stages, et suivez vos candidatures.",
+            "Utilisez PrimeMatch pour découvrir les offres qui vous correspondent.",
         ],
         UserRole.RECRUTEUR: [
-            "Créez la fiche de votre entreprise.",
-            "Publiez vos offres d'emploi et de stage.",
-            "Contactez les candidats et suivez leurs candidatures.",
+            "Publiez vos offres d'emploi, stages ou appels à prestataires.",
+            "Recevez des candidatures et échangez avec les candidats.",
+            "Trouvez des talents grâce à PrimeSearch.",
         ],
         UserRole.PRESTATAIRE: [
-            "Présentez vos services professionnels.",
-            "Recevez des demandes qualifiées.",
+            "Créez votre vitrine de services et recevez des demandes.",
             "Discutez avec vos clients dans la messagerie.",
         ],
     }.get(user.role, ["Découvrez les opportunités et services disponibles sur Prime Job."])
@@ -89,16 +91,26 @@ class RegisterView(generics.CreateAPIView):
                 "Le service d'envoi d'emails n'est pas configuré. Veuillez réessayer plus tard."
             )
         ttl = getattr(settings, "EMAIL_VERIFICATION_TTL_MINUTES", 10)
+        is_dev_console = settings.DEBUG and settings.EMAIL_BACKEND.endswith("console.EmailBackend")
 
         with transaction.atomic():
             user = serializer.save()
-            verification, code = EmailVerificationCode.create_for_user(user, ttl_minutes=ttl)
-            delivered = send_verification_email(user.email, code, ttl_minutes=ttl)
-            if not delivered:
-                # Évite de laisser un compte inactif sans code réceptionnable.
-                raise APIException(
-                    "Impossible d'envoyer le code de vérification. Veuillez réessayer."
-                )
+            if is_dev_console:
+                # En local (console email), on génère directement un code pour l'affichage dev.
+                _, dev_plain_code = EmailVerificationCode.create_for_user(user, ttl_minutes=ttl)
+                send_verification_email(user.email, dev_plain_code, ttl_minutes=ttl)
+                dev_code = dev_plain_code
+            else:
+                dev_code = None
+                # Si réinscription dans les 45 s après le premier envoi, on garde le code déjà envoyé.
+                created_new = send_fresh_verification_code(user, cooldown_seconds=45, ttl_minutes=ttl)
+                if not created_new:
+                    last_code = EmailVerificationCode.objects.filter(user=user).order_by("-created_at").first()
+                    recent = last_code and (timezone.now() - last_code.created_at).total_seconds() < 45
+                    if not recent:
+                        raise APIException(
+                            "Impossible d'envoyer le code de vérification. Veuillez réessayer."
+                        )
 
         payload = {
             "detail": "Un code de vérification a été envoyé à votre adresse email.",
@@ -106,9 +118,8 @@ class RegisterView(generics.CreateAPIView):
             "requires_verification": True,
             "expires_in": ttl * 60,
         }
-        # Pratique pour les tests locaux avec le backend email console : jamais en prod.
-        if settings.DEBUG and settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
-            payload["dev_code"] = code
+        if dev_code is not None:
+            payload["dev_code"] = dev_code
         return Response(payload, status=status.HTTP_201_CREATED)
 
 
@@ -142,6 +153,8 @@ class MeView(generics.RetrieveUpdateAPIView):
 
     serializer_class = UserPublicSerializer
     permission_classes = [permissions.IsAuthenticated]
+    # L'avatar est envoyé via FormData (multipart) depuis l'interface.
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_object(self):
         return self.request.user
@@ -161,6 +174,7 @@ class MeView(generics.RetrieveUpdateAPIView):
 class CandidateProfileMeView(generics.RetrieveUpdateAPIView):
     serializer_class = CandidateProfileSerializer
     permission_classes = [IsCandidate]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_object(self):
         profile, _ = CandidateProfile.objects.get_or_create(user=self.request.user)
@@ -170,6 +184,7 @@ class CandidateProfileMeView(generics.RetrieveUpdateAPIView):
 class CompanyProfileMeView(generics.RetrieveUpdateAPIView):
     serializer_class = CompanyProfileSerializer
     permission_classes = [IsRecruiter]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_object(self):
         profile, _ = CompanyProfile.objects.get_or_create(
@@ -182,6 +197,7 @@ class CompanyProfileMeView(generics.RetrieveUpdateAPIView):
 class ProviderProfileMeView(generics.RetrieveUpdateAPIView):
     serializer_class = ProviderProfileSerializer
     permission_classes = [IsProvider]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_object(self):
         profile, _ = ProviderProfile.objects.get_or_create(
@@ -282,17 +298,17 @@ class EmailVerificationRequestView(APIView):
 
         payload = {
             "detail": (
-                "Si un compte en attente existe avec cette adresse, un nouveau code a été envoyé."
+                "Si un compte en attente existe avec cette adresse, un code de vérification a été envoyé."
             )
         }
-        if user and not user.is_email_verified:
-            _, code = EmailVerificationCode.create_for_user(user, ttl_minutes=ttl)
-            delivered = send_verification_email(user.email, code, ttl_minutes=ttl)
-            if not delivered:
-                raise APIException(
-                    "Impossible d'envoyer le code de vérification. Veuillez réessayer."
-                )
-            payload["dev_code"] = code
+        if user and not user.is_email_verified and not user.is_active:
+            is_dev_console = settings.DEBUG and settings.EMAIL_BACKEND.endswith("console.EmailBackend")
+            if is_dev_console:
+                _, code = EmailVerificationCode.create_for_user(user, ttl_minutes=ttl)
+                send_verification_email(user.email, code, ttl_minutes=ttl)
+                payload["dev_code"] = code
+            else:
+                send_fresh_verification_code(user, cooldown_seconds=45, ttl_minutes=ttl)
             payload["expires_in"] = ttl * 60
         return Response(_verification_response(payload), status=status.HTTP_200_OK)
 
@@ -310,29 +326,35 @@ class EmailVerificationConfirmView(APIView):
         user = _find_user_by_email(serializer.validated_data["email"])
         code = serializer.validated_data["code"]
 
-        if not user:
+        if not user or (user.is_active and user.is_email_verified):
             return Response(
                 {"detail": "Code invalide ou expiré."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        verification = (
-            EmailVerificationCode.objects.filter(user=user, is_used=False)
-            .order_by("-created_at")
-            .first()
+        # Accepte les codes récents encore valides (au cas où un renvoi a été fait
+        # alors que le premier email était en cours d'acheminement).
+        now = timezone.now()
+        candidates = list(
+            EmailVerificationCode.objects.filter(
+                user=user, is_used=False, expires_at__gte=now
+            ).order_by("-created_at")[:3]
         )
-        if not verification or not verification.matches(code) or not verification.is_valid():
-            if verification and not verification.is_used:
-                verification.attempts += 1
-                verification.save(update_fields=["attempts"])
+        verification = next(
+            (v for v in candidates if v.is_valid() and v.matches(code)),
+            None,
+        )
+        if verification is None:
+            for v in candidates:
+                if v.attempts < v.MAX_ATTEMPTS:
+                    EmailVerificationCode.objects.filter(pk=v.pk).update(attempts=F("attempts") + 1)
             return Response(
                 {"detail": "Code invalide ou expiré."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         with transaction.atomic():
-            verification.is_used = True
-            verification.save(update_fields=["is_used"])
+            EmailVerificationCode.objects.filter(user=user, is_used=False).update(is_used=True)
             user.is_active = True
             user.is_email_verified = True
             user.save(update_fields=["is_active", "is_email_verified"])

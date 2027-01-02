@@ -17,6 +17,8 @@ compétences ou certifications *suggérées* à valider par le candidat.
 import re
 import unicodedata
 
+from django.utils import timezone
+
 from .job_families import (
     DEFAULT_SECTION_ORDER,
     SECTION_LABELS,
@@ -24,7 +26,7 @@ from .job_families import (
     family_id_for,
     get_job_family,
 )
-from .llm_adapter import try_llm_json
+from .llm_adapter import get_last_llm_meta, try_llm_json
 from .primematch import normalize_token
 
 WEAK_TO_STRONG_VERBS = {
@@ -254,6 +256,63 @@ def _experience_year(item: dict) -> int | None:
     return int(match.group(0)) if match else None
 
 
+_YEARS_OF_EXPERIENCE_RE = re.compile(
+    r"(\d{1,2})\s*\+?\s*(?:ans?|ann[ée]es?)\s+d['’]?exp[ée]rience",
+    re.IGNORECASE,
+)
+
+
+def _detect_years_of_experience(
+    raw_text: str = "",
+    headline: str = "",
+    experiences: list | None = None,
+    profile_years: int | None = None,
+) -> int | None:
+    """Estime les ann[ée]es d'exp[ée]rience sans jamais surcharger le profil.
+
+    Ordre de fiabilit[ée] : champ explicite du profil > mention texte explicite
+    (>X ans d'exp[ée]rience) > [ée]cart entre les ann[ée]es des p[ée]riodes.
+    """
+    if profile_years is not None:
+        try:
+            years = int(profile_years)
+        except (TypeError, ValueError):
+            years = None
+        if years is not None and years > 0:
+            return years
+
+    text = f"{headline}\n{raw_text or ''}"
+    match = _YEARS_OF_EXPERIENCE_RE.search(text)
+    if match:
+        value = int(match.group(1))
+        if 0 < value <= 50:
+            return value
+
+    current_year = timezone.localdate().year
+    spans: list[tuple[int, int]] = []
+    mentions_present = False
+    for exp in experiences or []:
+        period = (exp.get("period", "") if isinstance(exp, dict) else str(exp)) or ""
+        period_norm = normalize_token(period)
+        if any(word in period_norm for word in ("present", "aujourd", "encours", "actuel")):
+            mentions_present = True
+        found = [
+            int(value)
+            for value in re.findall(r"(?:19|20)\d{2}", period)
+            if 1980 <= int(value) <= current_year
+        ]
+        if found:
+            spans.append((min(found), max(found)))
+
+    if spans:
+        earliest = min(start for start, _ in spans)
+        latest = current_year if mentions_present else max(end for _, end in spans)
+        span = latest - earliest
+        if 1 <= span <= 45:
+            return span
+    return None
+
+
 def _order_experiences(items: list[dict], direction: str) -> list[dict]:
     if len(items) < 2:
         return list(items)
@@ -426,6 +485,7 @@ def analyze_and_enhance_cv(
     years_of_experience: int | None = None,
     cv_type: str = "",
     cv_style: str = "",
+    photo_url: str = "",
 ) -> dict:
     """PrimeCV : structure, reformule et adapte un CV au métier visé.
 
@@ -449,8 +509,14 @@ def analyze_and_enhance_cv(
         family = detect_job_family(role, sector_text, headline, raw_text)
     family_id = family_id_for(family)
 
+    detected_years = _detect_years_of_experience(
+        raw_text=raw_text,
+        headline=headline,
+        experiences=experiences,
+        profile_years=years_of_experience,
+    )
     detected_seniority = _detect_seniority(
-        years_of_experience,
+        detected_years,
         seniority,
         target_opportunity if getattr(target_opportunity, "opportunity_type", "") == "STAGE" else None,
     )
@@ -621,7 +687,7 @@ def analyze_and_enhance_cv(
 
     # 6. Synthèse professionnelle.
     summary_parts = [family.get("pitch", "")]
-    seniority_sentence = _seniority_sentence(detected_seniority, years_of_experience)
+    seniority_sentence = _seniority_sentence(detected_seniority, detected_years)
     if seniority_sentence:
         summary_parts.append(seniority_sentence)
     if role:
@@ -747,6 +813,7 @@ def analyze_and_enhance_cv(
             "city": contact.get("city", ""),
             "portfolio_url": contact.get("portfolio_url", ""),
             "linkedin_url": contact.get("linkedin_url", ""),
+            "photo_url": photo_url or contact.get("photo_url", ""),
         },
         "summary": summary,
         "sections": sections,
@@ -766,86 +833,171 @@ def analyze_and_enhance_cv(
         },
     }
 
-    # 8. Passage optionnel par le LLM : il ne remplace que les champs de
-    #    reformulation, jamais les données factuelles ni le document structuré.
-    llm_overrides: dict = {}
+    # 8. Enrichissement par Gemini (Google AI Studio) : réécriture professionnelle
+    #    du résumé, du titre, des puces d'expériences et des conseils, SANS jamais
+    #    inventer d'expérience, diplôme, date ni chiffre. Les éléments réécrits sont
+    #    réellement injectés dans cv_document (aperçu, PDF et profil candidat).
+    ai_source = "local"
+    ai_model = None
+    cleaned_skills: list[str] = []
     has_cv_input = bool(raw_text.strip() or detected_skills or experiences or headline.strip() or role)
     if has_cv_input:
         opportunity_title = getattr(target_opportunity, "title", "") if target_opportunity else ""
-        opportunity_desc = getattr(target_opportunity, "description", "")[:500] if target_opportunity else ""
+        opportunity_desc = getattr(target_opportunity, "description", "")[:900] if target_opportunity else ""
+        # Utiliser exactement la liste ordonnée des expériences du CV final pour que
+        # le n-ième élément renvoyé par Gemini corresponde au n-ième item du CV.
+        exp_section_final = next(
+            (sec for sec in sections if sec.get("type") == "experiences"),
+            None,
+        )
+        exp_lines = []
+        for item in (exp_section_final.get("items", []) if exp_section_final else [])[:10]:
+            exp_lines.append(
+                {
+                    "titre": item.get("title", ""),
+                    "entreprise": item.get("company", ""),
+                    "periode": item.get("period", ""),
+                    "description": " ; ".join(item.get("bullets") or []),
+                }
+            )
+        import json as _json
+
+        user_prompt = (
+            f"Poste visé: {role or family['label']}\n"
+            f"Famille de métiers: {family['label']}\n"
+            f"Secteur: {sector_text}\n"
+            f"Niveau: {SENIORITY_LABELS.get(detected_seniority, '')} ({detected_years} ans détectés)\n"
+            f"Titre actuel: {headline}\n"
+            f"Compétences du candidat: {detected_skills}\n"
+            f"Expériences réelles du candidat: {_json.dumps(exp_lines, ensure_ascii=False)}\n"
+            f"Notes / extrait CV du candidat: {raw_text[:4000]}\n"
+            f"Formation: {_json.dumps(education_items, ensure_ascii=False)}\n"
+            f"Offre cible: {opportunity_title}\n"
+            f"Description de l'offre: {opportunity_desc}"
+        )
         llm_res = try_llm_json(
             (
-                "Tu es PrimeCV, expert RH francophone sur Prime Job. "
-                "Retourne uniquement un JSON avec les clés: completeness_score (entier 0-100), "
-                "extracted_skills (liste de strings), improved_headline (string), "
-                "rewritten_experiences (liste d'objets {original, improved, tip}), "
-                "tailoring_tips (liste de strings), recommendations (liste de strings). "
-                f"Le CV cible le métier de {role or family['label']}. "
-                "N'invente aucune expérience, diplôme, date ni chiffre non fourni."
+                "Tu es PrimeCV, expert RH senior francophone sur Prime Job (Cameroun & Afrique). "
+                "Tu améliores un CV professionnel de façon percutante, naturelle et crédible. "
+                "RÈGLES STRICTES : n'invente aucune expérience, entreprise, diplôme, date ni chiffre non fourni ; "
+                "utilise des verbes d'action forts et valorise les réalisations existantes ; réponds en français. "
+                "Retourne UNIQUEMENT un objet JSON valide avec exactement ces clés : "
+                "improved_headline (string, titre professionnel accrocheur de 6 à 12 mots adapté au poste visé), "
+                "improved_summary (string, résumé professionnel de 2 à 3 phrases percutantes et personnalisées à partir du parcours réel du candidat), "
+                "extracted_skills (liste de strings : les compétences réellement démontrées par le profil et pertinentes pour le poste), "
+                "rewritten_experiences (liste d'objets {original, improved, tip} : un objet par expérience fournie dans le même ordre, "
+                "où improved est une reformulation riche en 1 à 2 phrases concises séparées par ' ; ', et tip un conseil court), "
+                "tailoring_tips (liste de 3 à 6 strings : conseils concrets pour adapter ce CV à l'offre/poste), "
+                "recommendations (liste de 3 à 5 strings : points précis à renforcer dans le profil pour ce poste)."
             ),
-            (
-                f"Titre actuel: {headline}\nCompétences: {detected_skills}\n"
-                f"Expériences: {experiences}\nTexte CV: {raw_text}\n"
-                f"Famille de métiers: {family['label']}\n"
-                f"Secteur: {sector_text}\n"
-                f"Offre cible: {opportunity_title}\n"
-                f"Description offre: {opportunity_desc}"
-            ),
+            user_prompt,
+            max_tokens=3072,
         )
-        if (
-            isinstance(llm_res, dict)
-            and isinstance(llm_res.get("improved_headline"), str)
-            and llm_res["improved_headline"].strip()
-        ):
-            headline_value = llm_res["improved_headline"].strip()
-            cv_document["headline"] = headline_value
-            llm_overrides["improved_headline"] = headline_value
+        meta = get_last_llm_meta()
+        if isinstance(llm_res, dict) and meta["ai_source"] in ("gemini", "openai"):
+            ai_source = meta["ai_source"]
+            ai_model = meta.get("ai_model")
 
-            score_value = llm_res.get("completeness_score")
-            if isinstance(score_value, (int, float)) and not isinstance(score_value, bool):
-                llm_overrides["completeness_score"] = max(0, min(100, int(score_value)))
+            headline_value = str(llm_res.get("improved_headline") or "").strip()
+            if headline_value and 3 <= len(headline_value) <= 140:
+                cv_document["headline"] = headline_value
+
+            summary_value = str(llm_res.get("improved_summary") or "").strip()
+            if summary_value and 25 <= len(summary_value) <= 700:
+                cv_document["summary"] = summary_value
+                for sec in cv_document["sections"]:
+                    if sec.get("type") == "profil":
+                        sec["content"] = summary_value
 
             skills_value = llm_res.get("extracted_skills")
             if isinstance(skills_value, list):
-                cleaned = [str(item).strip() for item in skills_value if str(item).strip()]
-                if cleaned:
-                    llm_overrides["extracted_skills"] = cleaned[:20]
+                for item in skills_value:
+                    val = str(item).strip()
+                    if val and len(val) <= 60 and val not in cleaned_skills:
+                        cleaned_skills.append(val)
+            if cleaned_skills:
+                ai_skill_groups = _split_skills(cleaned_skills[:20], family)
+                skill_groups = ai_skill_groups
+                skill_items = []
+                if ai_skill_groups["core"]:
+                    skill_items.append({"label": "Compétences clés", "items": ai_skill_groups["core"]})
+                if ai_skill_groups["tools"]:
+                    skill_items.append({"label": "Outils & technologies", "items": ai_skill_groups["tools"]})
+                if ai_skill_groups["soft"]:
+                    skill_items.append({"label": "Savoir-être", "items": ai_skill_groups["soft"]})
+                for sec in cv_document["sections"]:
+                    if sec.get("type") == "competences" and skill_items:
+                        sec["groups"] = skill_items
 
             rewrites_value = llm_res.get("rewritten_experiences")
+            cleaned_rewrites = []
+            improved_texts = []
             if isinstance(rewrites_value, list):
-                cleaned_rewrites = []
                 for item in rewrites_value:
-                    if isinstance(item, dict):
-                        original = str(item.get("original", "")).strip()
-                        improved = str(item.get("improved", "")).strip()
-                        tip = str(item.get("tip", "")).strip()
-                        if original or improved:
-                            cleaned_rewrites.append(
-                                {
-                                    "original": original,
-                                    "improved": improved,
-                                    "tip": tip or "Précisez le contexte, l'action menée et l'impact mesurable.",
-                                }
-                            )
-                    elif isinstance(item, str) and item.strip():
-                        text = item.strip()
+                    if not isinstance(item, dict):
+                        continue
+                    original = str(item.get("original", "")).strip()
+                    improved = str(item.get("improved", "")).strip()
+                    tip = str(item.get("tip", "")).strip()
+                    if improved:
                         cleaned_rewrites.append(
                             {
-                                "original": text,
-                                "improved": text,
-                                "tip": "Précisez le contexte, l'action menée et l'impact mesurable.",
+                                "original": original,
+                                "improved": improved,
+                                "tip": tip or "Verbe d'action + contexte + résultat mesurable.",
                             }
                         )
-                if cleaned_rewrites:
-                    llm_overrides["rewritten_experiences"] = cleaned_rewrites[:10]
+                        improved_texts.append(improved)
 
-            for key in ("tailoring_tips", "recommendations"):
-                value = llm_res.get(key)
+            # Injection réelle des puces d'expériences améliorées dans le document final
+            exp_section = next(
+                (sec for sec in cv_document["sections"] if sec.get("type") == "experiences"),
+                None,
+            )
+            if exp_section and isinstance(exp_section.get("items"), list) and improved_texts:
+                items = exp_section["items"]
+                limit = cv_type_def.get("bullet_limit") or 5
+                for idx, sec_item in enumerate(items):
+                    if idx >= len(improved_texts):
+                        break
+                    raw_improved = improved_texts[idx]
+                    parts = [
+                        p.strip(" -•\t")
+                        for p in re.split(r"[;\n]|\.(?=\s+[A-ZÉÈÀÊ])", raw_improved)
+                        if p.strip(" -•\t")
+                    ]
+                    if not parts:
+                        parts = [raw_improved]
+                    sec_item["bullets"] = parts[:limit]
+
+            if cleaned_rewrites:
+                synced_rewrites = []
+                for i, item in enumerate(cleaned_rewrites):
+                    bullets_out = (
+                        exp_section["items"][i].get("bullets", [])
+                        if exp_section and i < len(exp_section.get("items", []))
+                        else []
+                    )
+                    synced_rewrites.append(
+                        {
+                            "original": item.get("original", ""),
+                            "improved": " ".join(bullets_out) if bullets_out else item["improved"],
+                            "tip": item["tip"],
+                        }
+                    )
+                rewritten_experiences = synced_rewrites
+
+            for sec_key in ("tailoring_tips", "recommendations"):
+                value = llm_res.get(sec_key)
                 if isinstance(value, list):
-                    cleaned = [str(item).strip() for item in value if str(item).strip()]
+                    cleaned = [str(it).strip() for it in value if str(it).strip()]
                     if cleaned:
-                        llm_overrides[key] = cleaned[:8]
+                        if sec_key == "tailoring_tips":
+                            tailoring_tips = cleaned[:6] + [t for t in tailoring_tips if t not in cleaned][:3]
+                        else:
+                            recommendations = cleaned[:5] + [r for r in recommendations if r not in cleaned][:2]
 
+    # Mettre à jour les champs exposés après enrichissement
     result = {
         "job_family": {"id": family_id, "label": family["label"]},
         "target_role": role,
@@ -859,22 +1011,22 @@ def analyze_and_enhance_cv(
         "recommended_cv_type": _public_cv_type(CV_TYPES[recommended_type]),
         "completeness_score": min(100, score),
         "improved_headline": cv_document["headline"],
-        "extracted_skills": detected_skills,
+        "extracted_skills": cleaned_skills[:20] if (ai_source != "local" and cleaned_skills) else detected_skills,
         "skill_groups": {
             "core": skill_groups["core"],
             "tools": skill_groups["tools"],
             "soft": skill_groups["soft"],
         },
         "rewritten_experiences": rewritten_experiences,
-        "profile_summary": summary,
+        "profile_summary": cv_document["summary"],
         "ats_keywords": ats_keywords,
         "suggested_skills": recommended_skills,
         "suggested_certifications": family.get("certifications", []),
         "tailoring_tips": tailoring_tips,
         "recommendations": recommendations,
         "cv_document": cv_document,
+        "ai_source": ai_source,
+        "ai_model": ai_model,
     }
-
-    for key, value in llm_overrides.items():
-        result[key] = value
+    cv_document["ai_source"] = ai_source
     return result

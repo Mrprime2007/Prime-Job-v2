@@ -33,6 +33,7 @@ export interface CompanyProfile {
   description: string;
   website: string;
   logo: string | null;
+  cover_image: string | null;
   city: string;
   country: string;
   is_verified: boolean;
@@ -65,6 +66,8 @@ export interface ProviderProfile {
   bio: string;
   intervention_domains: string[];
   skills: Skill[];
+  logo: string | null;
+  cover_image: string | null;
   years_of_experience: number;
   hourly_rate_xaf: number | null;
   whatsapp_number: string;
@@ -206,6 +209,7 @@ export interface PrimeMatchBreakdown {
   strengths?: string[];
   gaps?: string[];
   advice?: string[];
+  ai_source?: string;
   ai_coach?: { message: string; priorities?: string[] };
   experience_note?: string;
   location_note?: string;
@@ -293,6 +297,7 @@ export interface CVDocumentContact {
   city: string;
   portfolio_url: string;
   linkedin_url: string;
+  photo_url?: string;
 }
 
 export interface CVDocument {
@@ -336,6 +341,8 @@ export interface PrimeCVResult {
   tailoring_tips: string[];
   recommendations: string[];
   cv_document: CVDocument;
+  ai_source?: string;
+  ai_model?: string | null;
 }
 
 export interface CoverLetterStructureBlock {

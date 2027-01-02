@@ -46,6 +46,18 @@ async function tryRefreshToken(): Promise<string | null> {
   return null;
 }
 
+export class ApiError extends Error {
+  status: number;
+  data: Record<string, unknown> | null;
+
+  constructor(message: string, status: number, data: Record<string, unknown> | null = null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -78,22 +90,27 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     let errorDetail = `Erreur ${res.status}`;
+    let errorBody: Record<string, unknown> | null = null;
     try {
-      const errBody = await res.json();
-      if (typeof errBody === "string") errorDetail = errBody;
-      else if (errBody.detail) errorDetail = errBody.detail;
-      else if (errBody.non_field_errors) errorDetail = errBody.non_field_errors.join(" ");
-      else {
-        const firstKey = Object.keys(errBody)[0];
+      const parsed = await res.json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        errorBody = parsed as Record<string, unknown>;
+      }
+      if (typeof parsed === "string") errorDetail = parsed;
+      else if (errorBody?.detail) errorDetail = String(errorBody.detail);
+      else if (Array.isArray(errorBody?.non_field_errors)) {
+        errorDetail = (errorBody.non_field_errors as unknown[]).join(" ");
+      } else if (errorBody) {
+        const firstKey = Object.keys(errorBody)[0];
         if (firstKey) {
-          const val = errBody[firstKey];
+          const val = errorBody[firstKey];
           errorDetail = `${firstKey}: ${Array.isArray(val) ? val.join(", ") : String(val)}`;
         }
       }
     } catch {
       // ignore parse failure
     }
-    throw new Error(errorDetail);
+    throw new ApiError(errorDetail, res.status, errorBody);
   }
 
   if (res.status === 204) {
@@ -105,4 +122,16 @@ export async function apiFetch<T>(
 export function formatXAF(amount: number | null | undefined): string {
   if (amount === null || amount === undefined) return "À négocier";
   return `${new Intl.NumberFormat("fr-FR").format(amount)} FCFA`;
+}
+
+export function absoluteMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+  if (url.startsWith("/")) {
+    const origin = API_BASE.replace(/\/api\/v\d+\/?$/, "");
+    return `${origin}${url}`;
+  }
+  return url;
 }
